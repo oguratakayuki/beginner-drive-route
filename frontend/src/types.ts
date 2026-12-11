@@ -1,0 +1,43 @@
+/**
+ * backend が出力する GeoJSON の型。
+ * docs/design-step1.md §5 のスキーマと対応させている。backend 側を変えたらここも合わせる。
+ */
+import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
+
+/** ルートの1区間（道路区間）の属性 */
+export type RouteSegmentProps = {
+  layer: 'route.segment'
+  risk: number // 0〜1
+  reasons: string[] // リスクの理由（例: "主要地方道(primary)"）
+  highway: string | null
+  name: string | null
+  length_m: number
+}
+
+/** ルート全体の集計値（FeatureCollection の metadata） */
+export type RouteSummary = {
+  alpha: number
+  length_m: number
+  mean_risk: number
+  high_risk_length_m: number
+}
+
+export type RouteSegment = Feature<LineString, RouteSegmentProps>
+
+export type RouteCollection = FeatureCollection<LineString, RouteSegmentProps> & {
+  metadata: RouteSummary
+}
+
+/** 要注意ポイントの種別 */
+export type CautionKind = 'sharp_turn' | 'right_turn_major' | 'merge_to_major' | 'complex_junction'
+
+export type CautionProps = {
+  layer: 'caution.turn'
+  kinds: CautionKind[]
+  messages: string[]
+  turn_angle_deg: number
+}
+
+export type Caution = Feature<Point, CautionProps>
+
+export type CautionCollection = FeatureCollection<Point, CautionProps>

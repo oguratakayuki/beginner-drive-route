@@ -7,6 +7,7 @@
 出力（data/output/）:
   route.geojson     … ルート（区間ごと、リスク・理由付き）
   cautions.geojson  … 要注意ポイント
+  baseline.geojson  … 比較用の最短経路（α=0）
   preview.geojson   … 上の2つと α=0 の最短経路をまとめ、geojson.io で色分け表示できるようにしたもの
 """
 
@@ -71,11 +72,13 @@ def main() -> None:
     cautions = find_cautions(graph, route)
 
     route_json = route_to_geojson(graph, route)
+    baseline_json = route_to_geojson(graph, baseline)
     cautions_json = cautions_to_geojson(cautions)
     save_geojson(route_json, OUTPUT_DIR / "route.geojson")
+    save_geojson(baseline_json, OUTPUT_DIR / "baseline.geojson")
     save_geojson(cautions_json, OUTPUT_DIR / "cautions.geojson")
     save_geojson(
-        build_preview(route_json, cautions_json, route_to_geojson(graph, baseline)),
+        build_preview(route_json, cautions_json, baseline_json),
         OUTPUT_DIR / "preview.geojson",
     )
 

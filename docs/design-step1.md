@@ -233,4 +233,4 @@ backend/
 2. ✅ `scoring/`：Factor とスコア付与 ＋ テスト
 3. ✅ `routing.py`：α を変えたルートの比較（α=0 との差を確認）
 4. ✅ `caution.py`：角度計算 ＋ テスト
-5. ✅ `export.py` と `run_route.py`：GeoJSON 出力（geojson.io での目視確認はユーザー確認待ち）
+5. ✅ `export.py` と `run_route.py`：GeoJSON 出力 → geojson.io で目視確認（要注意ポイントが実際の交差点と一致）
