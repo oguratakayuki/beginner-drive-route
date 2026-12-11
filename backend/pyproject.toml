@@ -1,0 +1,33 @@
+[project]
+name = "saferoute"
+version = "0.1.0"
+description = "初心者ドライバー向け練習ルート探索（福岡市中央区）と防犯・防災マップのための道路解析バックエンド"
+authors = [
+    { name = "oguratakayuki", email = "4105216+oguratakayuki@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "geopandas>=1.2.1",
+    "networkx>=3.7",
+    "osmnx>=2.2.0",
+    "shapely>=2.2.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.8,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

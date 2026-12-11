@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# OSM キャッシュ・生成物（再取得可能なので管理しない）
+backend/data/cache/
+backend/data/output/
+# osmnx の Overpass 応答キャッシュ（backend/ で実行したとき）
+backend/cache/
+
+# Node（ステップ2）
+node_modules/
