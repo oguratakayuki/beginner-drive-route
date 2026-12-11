@@ -1,0 +1,38 @@
+"""α（リスク回避度）を変えたときに、ルートがどう変わるかを比較するスクリプト。
+
+「何 m 遠回りすると、幹線道路をどれだけ避けられるか」を表にして、
+α の初期値を決める材料にする。
+
+実行: uv run python scripts/compare_alpha.py
+"""
+
+from saferoute.fetch import load_graph
+from saferoute.routing import find_route, nearest_node
+from saferoute.scoring import score_graph
+
+# 比較用の出発地・目的地（緯度, 経度）。駅周辺のおおよその位置。
+ORIGIN = ("六本松駅付近", 33.5806, 130.3776)
+DESTINATION = ("天神駅付近", 33.5916, 130.3988)
+
+ALPHAS = [0, 0.5, 1, 2, 3, 5]
+
+
+def main() -> None:
+    graph = score_graph(load_graph())
+    origin = nearest_node(graph, ORIGIN[1], ORIGIN[2])
+    destination = nearest_node(graph, DESTINATION[1], DESTINATION[2])
+    print(f"{ORIGIN[0]} → {DESTINATION[0]}\n")
+
+    baseline = find_route(graph, origin, destination, alpha=0)
+    print(f"{'α':>4} {'距離(m)':>8} {'遠回り':>7} {'平均risk':>8} {'高risk区間(m)':>13}")
+    for alpha in ALPHAS:
+        route = find_route(graph, origin, destination, alpha)
+        detour = route.length_m / baseline.length_m - 1
+        print(
+            f"{alpha:>4} {route.length_m:>8.0f} {detour:>+7.0%} "
+            f"{route.mean_risk:>8.2f} {route.high_risk_length_m:>13.0f}"
+        )
+
+
+if __name__ == "__main__":
+    main()
