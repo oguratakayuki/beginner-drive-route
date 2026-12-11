@@ -1,0 +1,69 @@
+"""export のテスト。GeoJSON の構造が設計書 §5 のスキーマどおりかを確かめる。"""
+
+import json
+
+import networkx as nx
+
+from saferoute.caution import Caution
+from saferoute.export import cautions_to_geojson, route_to_geojson, save_geojson
+from saferoute.routing import find_route
+
+
+def make_graph() -> nx.MultiDiGraph:
+    g = nx.MultiDiGraph()
+    g.add_node(1, x=130.0000001, y=33.0)
+    g.add_node(2, x=130.001, y=33.0)
+    g.add_edge(
+        1,
+        2,
+        length=93.25,
+        risk=0.333,
+        reasons=["生活道路(residential)"],
+        highway=["residential", "unclassified"],
+        name="大名中央通り",
+    )
+    return g
+
+
+def test_route_to_geojson():
+    g = make_graph()
+    data = route_to_geojson(g, find_route(g, 1, 2, alpha=2))
+
+    assert data["type"] == "FeatureCollection"
+    assert data["metadata"]["length_m"] == 93.2
+    feature = data["features"][0]
+    assert feature["geometry"] == {
+        "type": "LineString",
+        "coordinates": [[130.0, 33.0], [130.001, 33.0]],  # 6桁に丸める
+    }
+    assert feature["properties"] == {
+        "layer": "route.segment",
+        "risk": 0.33,
+        "reasons": ["生活道路(residential)"],
+        "highway": "residential・unclassified",
+        "name": "大名中央通り",
+        "length_m": 93.2,
+    }
+
+
+def test_cautions_to_geojson():
+    caution = Caution(
+        node=1,
+        lat=33.58,
+        lon=130.39,
+        turn_angle_deg=91,
+        kinds=["right_turn_major"],
+        messages=["右折：明治通り（片側2車線）の交差点"],
+    )
+    feature = cautions_to_geojson([caution])["features"][0]
+    assert feature["geometry"] == {"type": "Point", "coordinates": [130.39, 33.58]}
+    assert feature["properties"]["layer"] == "caution.turn"
+    assert feature["properties"]["kinds"] == ["right_turn_major"]
+
+
+def test_save_geojson_keeps_japanese(tmp_path):
+    path = tmp_path / "out" / "a.geojson"
+    save_geojson({"type": "FeatureCollection", "features": [], "note": "明治通り"}, path)
+    text = path.read_text(encoding="utf-8")
+    assert "明治通り" in text
+    assert json.loads(text)["note"] == "明治通り"

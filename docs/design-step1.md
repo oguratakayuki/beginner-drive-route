@@ -180,6 +180,15 @@ line graph 方式で実装する（拡張課題として記事のネタにする
     "turn_angle_deg": 91 } }
 ```
 
+**補足**
+
+- `route.geojson` の FeatureCollection には、ルート全体の集計値を `metadata`
+  （`alpha`, `length_m`, `mean_risk`, `high_risk_length_m`）として持たせる。
+- 座標は小数点以下6桁（約 0.1m）に丸める。
+- `run_route.py` は確認用に `preview.geojson` も出力する。geojson.io が解釈するスタイル属性
+  （`stroke`, `marker-color`）を付け、α=0 の最短経路（灰色）と並べて表示できる。
+  スタイルは見た目の都合なので、フロントエンド向けの `route` / `cautions` には含めない。
+
 ## 6. 防犯・防災レイヤーへの拡張方針
 
 拡張は次の 2 つの経路で行い、どちらも既存コードを変更せずに追加できるようにする。
@@ -207,6 +216,7 @@ backend/
       score.py       # グラフ全エッジにスコアを付与
     routing.py       # 重み付き最短経路
     caution.py       # 要注意ポイント抽出（角度計算など）
+    geo.py           # 道路区間の座標取得（caution / export で共通）
     export.py        # GeoJSON 出力
     layers/          # （将来）防犯・防災データのローダー
   scripts/
@@ -223,4 +233,4 @@ backend/
 2. ✅ `scoring/`：Factor とスコア付与 ＋ テスト
 3. ✅ `routing.py`：α を変えたルートの比較（α=0 との差を確認）
 4. ✅ `caution.py`：角度計算 ＋ テスト
-5. `export.py` と `run_route.py`：GeoJSON 出力 → geojson.io で目視確認
+5. ✅ `export.py` と `run_route.py`：GeoJSON 出力（geojson.io での目視確認はユーザー確認待ち）

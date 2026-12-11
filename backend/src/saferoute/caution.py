@@ -17,6 +17,7 @@ from typing import Any
 import networkx as nx
 import osmnx as ox
 
+from saferoute.geo import edge_coords
 from saferoute.routing import Route
 from saferoute.scoring.factors import ROAD_CLASS_LABEL, as_list, base_highway, read_lanes
 
@@ -40,18 +41,6 @@ def turn_angle(bearing_in: float, bearing_out: float) -> float:
     return (bearing_out - bearing_in + 540) % 360 - 180
 
 
-def _edge_coords(graph: nx.MultiDiGraph, u: int, v: int, key: int) -> list[tuple[float, float]]:
-    """道路区間の形状を (経度, 緯度) の列で返す。
-
-    OSMnx の geometry は u 側から v 側の向きで格納されている（実データで全件確認済み）。
-    直線の区間には geometry が無いので、両端ノードの座標を使う。
-    """
-    edge = graph.edges[u, v, key]
-    if "geometry" in edge:
-        return list(edge["geometry"].coords)
-    return [(graph.nodes[u]["x"], graph.nodes[u]["y"]), (graph.nodes[v]["x"], graph.nodes[v]["y"])]
-
-
 def _bearing(p: tuple[float, float], q: tuple[float, float]) -> float:
     """点 p から点 q への方位（度）。点は (経度, 緯度)。"""
     return float(ox.bearing.calculate_bearing(p[1], p[0], q[1], q[0]))
@@ -62,13 +51,13 @@ def approach_bearing(graph: nx.MultiDiGraph, u: int, v: int, key: int) -> float:
 
     区間全体の始点→終点で計算すると、カーブした道で実際の向きとずれるため。
     """
-    coords = _edge_coords(graph, u, v, key)
+    coords = edge_coords(graph, u, v, key)
     return _bearing(coords[-2], coords[-1])
 
 
 def departure_bearing(graph: nx.MultiDiGraph, u: int, v: int, key: int) -> float:
     """区間 u→v で u を出るときの進行方位（u の直後の線分から計算）。"""
-    coords = _edge_coords(graph, u, v, key)
+    coords = edge_coords(graph, u, v, key)
     return _bearing(coords[0], coords[1])
 
 
