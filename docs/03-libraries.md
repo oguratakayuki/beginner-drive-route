@@ -1,0 +1,99 @@
+# ライブラリと用途
+
+「直接」はコードで import しているもの、「間接」は他のライブラリの内部で使われているものです。
+機能番号は [機能一覧](01-features.md) に対応します。バージョンは 2026-12-12 時点でインストールされているものです。
+
+## backend（Python 3.12）
+
+### 外部ライブラリ
+
+| ライブラリ | バージョン | 直接/間接 | 用途 | 使う機能 |
+|---|---|---|---|---|
+| **OSMnx** | 2.2.0 | 直接 | OSM からの道路取得とグラフ化、simplify、GraphML の保存と読み込み、球面上の距離（`great_circle`）と方位角（`calculate_bearing`）の計算 | 1, 3, 4 |
+| **NetworkX** | 3.7 | 直接 | グラフ構造（`MultiDiGraph`）、最短経路探索（`shortest_path` → 双方向ダイクストラ法） | 1〜5 |
+| **NumPy** | 2.5.5 | 直接 | 最寄りノード探索で、全ノードとの距離をまとめて計算する（`np.array`, `np.argmin`） | 3 |
+| **Shapely** | 2.2.0 | 間接（テストでは直接） | 道路の曲がった形（`geometry` の `LineString`）を表す。テストで曲がった道を作るときに直接使う | 1, 4, 5 |
+| **GeoPandas / pandas** | 1.2.1 / 3.1.2 | 間接 | OSMnx がグラフを作るときに内部で使う | 1 |
+| **requests** | 2.34.2 | 間接 | OSMnx が Overpass API と HTTP 通信するときに使う | 1 |
+
+### 標準ライブラリ
+
+| モジュール | 用途 | 使う場所 |
+|---|---|---|
+| `dataclasses` | 書き換えできない設定値・結果の型（`BoundingBox`, `Route`, `Caution`, `FactorResult` など） | config, routing, caution, scoring |
+| `abc` | リスク要因の基底クラス `RiskFactor`（抽象メソッド `evaluate`） | scoring |
+| `pathlib` | 保存先パスの組み立て、ディレクトリ作成 | config, export |
+| `json` | GeoJSON の書き出し（`ensure_ascii=False` で日本語をそのまま保存） | export |
+| `typing` | 型ヒント（`Any`） | 各所 |
+| `argparse` | `run_route.py` のコマンドライン引数 | scripts |
+| `collections` | 値の件数を数える（`Counter`） | scripts |
+
+### 開発ツール
+
+| ツール | 用途 |
+|---|---|
+| **uv** | Python のバージョン管理・仮想環境・依存関係の管理（`uv sync`, `uv run`） |
+| **pytest** | テスト（65件） |
+| **ruff** | lint とフォーマット |
+
+### 使わなかったもの
+
+| ライブラリ | 理由 |
+|---|---|
+| scikit-learn | OSMnx の `nearest_nodes` は、緯度経度のグラフだと scikit-learn（BallTree）を必要とする。ノードが約1,700個と少ないので、NumPy の全探索で代わりにした |
+
+## frontend（TypeScript）
+
+### 外部ライブラリ
+
+| ライブラリ | バージョン | 用途 | 使う機能 |
+|---|---|---|---|
+| **React** / react-dom | 19.3 | 画面をコンポーネントで組み立てる。状態管理（`useState`）、副作用（`useEffect`） | 6〜8 |
+| **Leaflet** | 1.9 | 地図の描画（タイル表示、線・円の描画、ズーム、Webメルカトル図法での座標変換） | 7 |
+| **react-leaflet** | 5.0 | Leaflet を React コンポーネントとして使う（`MapContainer`, `Polyline`, `CircleMarker`, `Popup`, `Tooltip`, `useMap`） | 7 |
+
+### 型定義（開発時のみ）
+
+| パッケージ | 用途 |
+|---|---|
+| `@types/geojson` | GeoJSON の型（`Feature`, `LineString`, `Point` など）。`types.ts` で使う |
+| `@types/leaflet` | Leaflet の型（`LatLngTuple` など） |
+| `@types/react`, `@types/react-dom`, `@types/node` | React・Node.js の型 |
+
+### 開発ツール
+
+| ツール | 用途 |
+|---|---|
+| **Vite** | 開発サーバーと本番ビルド |
+| **TypeScript** | 型チェック（`strict` 有効） |
+| **oxlint** | lint |
+| `@vitejs/plugin-react` | Vite で React（JSX）を扱う |
+
+## 外部サービス
+
+| サービス | 用途 | 注意点 |
+|---|---|---|
+| **Overpass API** | OSM データの取得（機能1） | 無料の公共サービス。負荷をかけないよう、初回だけ取得してキャッシュする |
+| **OpenStreetMap タイルサーバー** | 地図の背景画像（機能7） | 帰属表示（© OpenStreetMap contributors）が必須。大量アクセスは利用規約で制限されている |
+
+## 動作確認でのみ使ったもの（リポジトリには含まない）
+
+| ツール | 用途 |
+|---|---|
+| Playwright（playwright-core） | 手元の Chrome を自動操作して、クリック操作を確認した |
+| geojson.io | 出力した GeoJSON を地図上で目視確認した |
+
+## 機能ごとの対応表
+
+| 機能 | 主なライブラリ |
+|---|---|
+| 1. 道路グラフ取得 | OSMnx（＋ requests, GeoPandas, Shapely）, NetworkX |
+| 2. リスクスコア | NetworkX（エッジの走査のみ）。計算はすべて自作 |
+| 3. ルート探索 | NetworkX（`shortest_path`）, OSMnx（`great_circle`）, NumPy |
+| 4. 要注意ポイント | OSMnx（`calculate_bearing`）, NetworkX |
+| 5. GeoJSON 出力 | `json`（標準ライブラリ）。変換は自作 |
+| 6. データ読み込み | React（`useState`, `useEffect`）, ブラウザの `fetch` |
+| 7. 地図表示 | Leaflet, react-leaflet |
+| 8. サイドパネル | React |
+
+各ライブラリが「どの順番で呼ばれるか」は [処理の流れ](04-processing-flow.md) を参照してください。

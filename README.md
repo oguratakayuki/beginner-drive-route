@@ -1,11 +1,11 @@
-# bouhan-bousai
+# beginner-drive-route
 
 福岡市中央区（六本松〜天神・大濠周辺）を対象にした、初心者ドライバー向け練習ルート作成 MVP。
 将来的に防犯・防災マップへ拡張することを前提に設計しています。
 
 - `backend/` … Python：OSM 道路データ取得・リスクスコア算出・ルート探索・GeoJSON 出力
 - `frontend/` … React + TypeScript による地図 UI
-- `docs/` … 設計ドキュメント（[ステップ1：道路データとルート計算](docs/design-step1.md)、[ステップ2：地図表示](docs/design-step2.md)）
+- `docs/` … ドキュメント（[目次](docs/README.md)：機能一覧・データフロー・ライブラリ・処理の流れ・数学・機能別の詳細・設計書）
 
 ## セットアップ（backend）
 

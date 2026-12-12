@@ -547,6 +547,7 @@ source = { editable = "." }
 dependencies = [
     { name = "geopandas" },
     { name = "networkx" },
+    { name = "numpy" },
     { name = "osmnx" },
     { name = "shapely" },
 ]
@@ -561,6 +562,7 @@ dev = [
 requires-dist = [
     { name = "geopandas", specifier = ">=1.2.1" },
     { name = "networkx", specifier = ">=3.7" },
+    { name = "numpy", specifier = ">=2.5.5" },
     { name = "osmnx", specifier = ">=2.2.0" },
     { name = "shapely", specifier = ">=2.2.0" },
 ]

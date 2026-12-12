@@ -1,6 +1,6 @@
 /**
  * backend が出力する GeoJSON の型。
- * docs/design-step1.md §5 のスキーマと対応させている。backend 側を変えたらここも合わせる。
+ * docs/design/step1.md §5 のスキーマと対応させている。backend 側を変えたらここも合わせる。
  */
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 

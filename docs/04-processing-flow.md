@@ -1,0 +1,215 @@
+# 処理の流れ
+
+**どの関数がどの順で呼ばれるか**に注目した資料です。データの中身は [データフロー](02-data-flow.md) を参照してください。
+
+図の色分けは次のとおりです。
+
+```mermaid
+flowchart LR
+    A[自作コード]:::own
+    B[ライブラリ]:::lib
+    C[(ファイル・外部サービス)]:::io
+    classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef lib fill:#eeeeee,stroke:#888888,color:#333333
+    classDef io fill:#fef3c7,stroke:#d97706,color:#78350f
+```
+
+---
+
+## backend：`run_route.py` の全体
+
+`uv run python scripts/run_route.py` を実行したときの流れです。
+
+```mermaid
+flowchart TD
+    main["main()<br/>引数を解析（argparse）"]:::own
+    load["load_graph()<br/>道路グラフ取得"]:::own
+    score["score_graph()<br/>リスク付与"]:::own
+    near["nearest_node() × 2<br/>出発地・目的地の最寄り交差点"]:::own
+    route["find_route(α=2)<br/>このルート"]:::own
+    base["find_route(α=0)<br/>最短経路"]:::own
+    caution["find_cautions()<br/>要注意ポイント"]:::own
+    export["route_to_geojson() × 2<br/>cautions_to_geojson()<br/>build_preview()"]:::own
+    save["save_geojson() × 4"]:::own
+    files[("data/output/*.geojson")]:::io
+
+    main --> load --> score --> near --> route --> base --> caution --> export --> save --> files
+
+    classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef lib fill:#eeeeee,stroke:#888888,color:#333333
+    classDef io fill:#fef3c7,stroke:#d97706,color:#78350f
+```
+
+以下、各ステップの中身です。
+
+---
+
+## 1. `load_graph()`：道路グラフ取得
+
+```mermaid
+flowchart TD
+    start["load_graph()"]:::own --> check{"キャッシュが<br/>ある？"}:::own
+    check -- Yes --> loadml["ox.load_graphml()"]:::lib
+    cache[("chuo_drive.graphml")]:::io --> loadml
+    check -- No --> tags["取得するタグを追加<br/>（集合の和）"]:::own
+    tags --> fetch["ox.graph_from_bbox()"]:::lib
+    overpass[("Overpass API")]:::io --> fetch
+    fetch -. 内部 .-> req["requests で HTTP 通信<br/>GeoPandas で整形<br/>simplify で区間をまとめる"]:::lib
+    fetch --> saveml["ox.save_graphml()"]:::lib --> cache2[("chuo_drive.graphml")]:::io
+
+    classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef lib fill:#eeeeee,stroke:#888888,color:#333333
+    classDef io fill:#fef3c7,stroke:#d97706,color:#78350f
+```
+
+自作の部分は「キャッシュの判定」と「タグの指定」だけで、取得とグラフ化は OSMnx に任せています。
+
+---
+
+## 2. `score_graph()`：リスク付与
+
+```mermaid
+flowchart TD
+    sg["score_graph()"]:::own --> loop["graph.edges() で全エッジを走査"]:::lib
+    loop --> se["score_edge()<br/>Σ 重み × スコア、上限1"]:::own
+    se --> f1["RoadClassFactor.evaluate()<br/>道路種別 → 0〜1"]:::own
+    se --> f2["MultiLaneFactor.evaluate()<br/>片側車線数 → 0〜1"]:::own
+    se --> f3["NarrowRoadFactor.evaluate()<br/>対面1車線 → 0 / 1"]:::own
+    f1 --> tag["as_list() / base_highway()<br/>タグのゆれを吸収"]:::own
+    f2 --> rl["read_lanes()<br/>車線数（欠損なら推定）"]:::own
+    f3 --> rl
+    rl --> pl["parse_lanes() / is_oneway()"]:::own
+    se --> write["edge['risk'], edge['reasons'] に書き込む"]:::own
+
+    classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef lib fill:#eeeeee,stroke:#888888,color:#333333
+```
+
+ライブラリはエッジを順に取り出すところだけで、**計算はすべて自作**です。
+
+---
+
+## 3. `nearest_node()` と `find_route()`：ルート探索
+
+```mermaid
+flowchart TD
+    nn["nearest_node(lat, lon)"]:::own --> arr["np.array()<br/>全ノードの緯度・経度を配列に"]:::lib
+    arr --> gc["ox.distance.great_circle()<br/>全ノードとの距離（ハーバサイン公式）"]:::lib
+    gc --> am["np.argmin()<br/>最小のものを選ぶ"]:::lib
+
+    fr["find_route(origin, dest, α)"]:::own --> sp["nx.shortest_path(weight=関数)<br/>→ 内部で双方向ダイクストラ法"]:::lib
+    sp -- "エッジを調べるたびに呼び出す" --> w["weight(u, v, 並行エッジ)<br/>= min(edge_cost)"]:::own
+    w --> ec["edge_cost()<br/>length × (1 + α × risk)"]:::own
+    sp --> nodes["ノードの列"]
+    nodes --> agg["区間ごとに<br/>_cheapest_parallel_edge() で通った道を特定し<br/>距離・リスクを集計"]:::own
+    agg --> r["Route を返す"]:::own
+
+    classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef lib fill:#eeeeee,stroke:#888888,color:#333333
+```
+
+**ポイント：ライブラリが自作コードを呼び出す**
+`nx.shortest_path` に**関数**を渡すと、NetworkX はエッジを調べるたびにその関数を呼んでコストを求めます。
+探索アルゴリズム（ダイクストラ法）はライブラリに任せ、「コストをどう決めるか」だけを自作する、という分担です。
+
+---
+
+## 4. `find_cautions()`：要注意ポイント
+
+```mermaid
+flowchart TD
+    fc["find_cautions(graph, route)"]:::own --> pair["ルートの隣り合う2エッジを順に取り出す<br/>（進入エッジ, 退出エッジ）"]:::own
+    pair --> ab["approach_bearing()<br/>進入直前の線分の方位"]:::own
+    pair --> db["departure_bearing()<br/>退出直後の線分の方位"]:::own
+    ab --> coords["edge_coords()<br/>区間の形状（geo.py）"]:::own
+    db --> coords
+    coords -. geometry .-> shp["Shapely LineString.coords"]:::lib
+    ab --> cb["ox.bearing.calculate_bearing()<br/>球面上の方位角"]:::lib
+    db --> cb
+    pair --> ta["turn_angle()<br/>差を −180〜+180° に正規化"]:::own
+    pair --> mr["_major_road_at()<br/>交差点に接続する最も大きい道路"]:::own
+    mr --> ie["graph.in_edges() / out_edges()"]:::lib
+    ta --> judge["judge(JunctionContext)<br/>4種類の判定"]:::own
+    mr --> judge
+    judge --> rm["is_major() / road_rank()<br/>describe_road()"]:::own
+    judge --> out["当てはまれば Caution を追加"]:::own
+
+    classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef lib fill:#eeeeee,stroke:#888888,color:#333333
+```
+
+判定ルールの `judge()` はグラフを受け取らない純粋関数にしてあり、テストで条件を1つずつ確かめられます。
+
+---
+
+## 5. GeoJSON 出力
+
+```mermaid
+flowchart TD
+    rg["route_to_geojson()"]:::own --> ec["edge_coords()"]:::own
+    rg --> rc["_round_coords() / _join()<br/>丸め・リストの結合"]:::own
+    cg["cautions_to_geojson()"]:::own --> rc
+    bp["build_preview()<br/>geojson.io 用の色を付ける"]:::own
+    rg --> sv["save_geojson()"]:::own
+    cg --> sv
+    bp --> sv
+    sv --> dump["json.dumps()<br/>Path.write_text()"]:::lib
+    dump --> files[("data/output/*.geojson")]:::io
+
+    classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef lib fill:#eeeeee,stroke:#888888,color:#333333
+    classDef io fill:#fef3c7,stroke:#d97706,color:#78350f
+```
+
+---
+
+## frontend：起動から表示まで
+
+```mermaid
+flowchart TD
+    mainx["main.tsx<br/>createRoot().render(App)"]:::lib --> app["App<br/>useRouteData()"]:::own
+    app --> ue["useEffect（初回だけ実行）"]:::lib
+    ue --> lrd["loadRouteData()"]:::own
+    lrd --> fetch["fetch × 3 を Promise.all で並行実行"]:::lib
+    files[("public/data/*.geojson")]:::io --> fetch
+    fetch --> st["setState(ready / error)"]:::lib
+    st --> branch{"状態"}:::own
+    branch -- loading --> l["読み込み中…"]:::own
+    branch -- error --> e["エラーと対処方法を表示"]:::own
+    branch -- ready --> rv["RouteView<br/>useState: showBaseline, selectedCaution"]:::own
+    rv --> map["RouteMap"]:::own
+    rv --> panel["SidePanel"]:::own
+    map --> mc["MapContainer / TileLayer"]:::lib
+    tiles[("OSM タイルサーバー")]:::io --> mc
+    map --> pl["Polyline（ルート・最短経路）<br/>CircleMarker（要注意・出発/到着）<br/>Popup / Tooltip"]:::lib
+    map --> conv["toLatLng() / riskLevel()<br/>座標変換・色の決定"]:::own
+
+    classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef lib fill:#eeeeee,stroke:#888888,color:#333333
+    classDef io fill:#fef3c7,stroke:#d97706,color:#78350f
+```
+
+## frontend：一覧をクリックしたとき
+
+状態は `RouteView` に1つだけあり、変わると子コンポーネントが描き直されます。
+
+```mermaid
+sequenceDiagram
+    actor U as ユーザー
+    participant P as SidePanel（自作）
+    participant V as RouteView（自作）
+    participant R as React（ライブラリ）
+    participant M as RouteMap / FlyToCaution（自作）
+    participant L as Leaflet（ライブラリ）
+
+    U->>P: 一覧の項目をクリック
+    P->>V: onSelectCaution(i)
+    V->>R: setSelectedCaution(i)
+    R->>P: 再描画（選択中の項目を強調）
+    R->>M: 再描画（選択中の丸を大きく）
+    M->>M: useEffect（caution が変わった）
+    M->>L: map.flyTo(座標, ズーム18)
+    L-->>U: 地図がその地点へ移動
+```
+
+地図上の紫の丸をクリックしたときも、同じ `onSelectCaution(i)` が呼ばれるので、一覧の強調と地図の移動が同じように起きます。
