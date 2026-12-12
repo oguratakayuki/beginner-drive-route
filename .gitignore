@@ -8,6 +8,8 @@ __pycache__/
 # OSM キャッシュ・生成物（再取得可能なので管理しない）
 backend/data/cache/
 backend/data/output/
+# 警察庁の事故データの CSV（1年約60MB。再ダウンロードできる）
+backend/data/raw/
 # osmnx の Overpass 応答キャッシュ（backend/ で実行したとき）
 backend/cache/
 

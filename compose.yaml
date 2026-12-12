@@ -1,0 +1,55 @@
+# 開発用の構成：DB（PostgreSQL + PostGIS）と backend（FastAPI）
+#
+#   docker compose up -d        … 起動（初回は backend のイメージを作るので数分かかる）
+#   docker compose logs -f backend
+#   docker compose down         … 停止（DB のデータはボリュームに残る）
+#   docker compose down -v      … 停止して DB のデータも消す
+#
+# frontend は今までどおり手元で `npm run dev` する（Vite の proxy で localhost:8000 に転送）。
+# 設計の理由は docs/design/step3.md §5.4。
+
+services:
+  db:
+    # 公式の postgis/postgis には arm64（Apple Silicon）版がないため、
+    # PostGIS の Docker イメージの保守者が公開している、複数の CPU に対応した版を使う。
+    image: imresamu/postgis:17-3.5
+    environment:
+      # 開発用の値。公開するときは環境変数や秘密情報の仕組みで渡す
+      POSTGRES_USER: saferoute
+      POSTGRES_PASSWORD: saferoute
+      POSTGRES_DB: saferoute
+    ports:
+      - "5432:5432" # 手元の uv run（テストやスクリプト）からも接続できるようにする
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # 初回の起動時だけ実行される SQL（テスト用のデータベースを作る）。
+      # ディレクトリごとマウントすると、イメージが持つ PostGIS の初期化スクリプトが隠れてしまうので、ファイル単位でマウントする
+      - ./backend/docker/initdb/20-create-test-db.sql:/docker-entrypoint-initdb.d/20-create-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saferoute -d saferoute"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build: ./backend
+    environment:
+      # コンテナの中からは、サービス名 db で DB に接続する
+      DATABASE_URL: postgresql+psycopg://saferoute:saferoute@db:5432/saferoute
+    ports:
+      - "8000:8000"
+    volumes:
+      # コードとデータは手元のものをそのまま使う（保存すると --reload で再起動する）
+      - ./backend/src:/app/src
+      - ./backend/scripts:/app/scripts
+      - ./backend/tests:/app/tests
+      - ./backend/migrations:/app/migrations
+      - ./backend/alembic.ini:/app/alembic.ini
+      # 道路データのキャッシュ（初回46分の取得をコンテナでやり直さない）と、事故データの CSV
+      - ./backend/data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy # DB が接続を受け付けるようになってから起動する
+
+volumes:
+  db-data:

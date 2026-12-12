@@ -1,0 +1,96 @@
+"""DB（PostgreSQL + PostGIS）への接続と、テーブルの定義。
+
+ルート探索用の道路グラフはファイル＋メモリのまま（設計書 step3 §4.6）。
+DB には「記録・集計するデータ」（事故データなど）を置く（§5.4）。
+
+[SQLAlchemy の考え方（Rails との対比）]
+- Engine … DB への接続の入口（接続プールを持つ）。Rails の ActiveRecord::Base.connection の元。
+- Session … 1まとまりの作業（追加・変更をためて commit する）。Rails のトランザクションに近い。
+- モデル … `class Accident(Base)` に列を書くと、テーブルと対応づく（ActiveRecord のモデル）。
+  ただし Rails と違い、列はモデルに明示的に書く（schema.rb から自動で読み込まない）。
+- テーブルの作成・変更は Alembic のマイグレーション（migrations/versions/）で行う
+  （rails db:migrate）。
+"""
+
+import os
+from datetime import datetime
+from typing import Any
+
+from geoalchemy2 import Geometry, WKBElement
+from sqlalchemy import (
+    DateTime,
+    Engine,
+    Index,
+    SmallInteger,
+    String,
+    UniqueConstraint,
+    create_engine,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+# 接続先の既定値。手元で `uv run` するとき（compose.yaml の db に localhost:5432 で接続）。
+# コンテナの中では compose.yaml が DATABASE_URL を db:5432 にして渡す。
+# 「postgresql+psycopg」は「PostgreSQL に psycopg（3）で接続する」という SQLAlchemy の書き方。
+DEFAULT_DATABASE_URL = "postgresql+psycopg://saferoute:saferoute@localhost:5432/saferoute"
+DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://saferoute:saferoute@localhost:5432/saferoute_test"
+
+# 位置の座標系。4326 = WGS84（GPS と同じ緯度経度）。OSM の道路も事故データ（世界測地系）もこれ。
+SRID = 4326
+
+
+def database_url() -> str:
+    """接続先の URL（環境変数 DATABASE_URL があればそれを使う）。
+
+    os.environ.get(キー, 既定値) は Ruby の ENV.fetch("DATABASE_URL", 既定値) と同じ。
+    """
+    return os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL)
+
+
+def make_engine(url: str | None = None) -> Engine:
+    """DB への接続の入口を作る。url を省略すると database_url() を使う。"""
+    # `a or b` は「a が空（None や ""）なら b」（Ruby の a || b）。
+    return create_engine(url or database_url())
+
+
+# すべてのモデルの親クラス。Base.metadata にテーブルの定義が集まる
+# （Rails の ApplicationRecord に相当）。
+class Base(DeclarativeBase):
+    pass
+
+
+class Accident(Base):
+    """交通事故1件（警察庁オープンデータの「本票」1行）。設計書 step3 §5.1。
+
+    コード値（道路形状 "01" など）は、先頭の 0 に意味があるので文字列のまま持つ。
+    """
+
+    __tablename__ = "accidents"
+    __table_args__ = (
+        # 警察庁のデータの中で1件を表すキー。同じ年のデータを取り込み直しても重複しないようにする
+        UniqueConstraint(
+            "year", "pref_code", "station_code", "report_no", name="uq_accidents_report"
+        ),
+        # 位置での検索（「この点から 30m 以内」など）を速くする空間インデックス（GiST）
+        Index("ix_accidents_geom", "geom", postgresql_using="gist"),
+    )
+
+    # Mapped[int] は「この属性は int」という型ヒント。mapped_column で DB の列の詳細を指定する。
+    # 型ヒントだけ書いた列（例: year: Mapped[int]）は、型から列の型が決まる（int → INTEGER）。
+    id: Mapped[int] = mapped_column(primary_key=True)
+    year: Mapped[int]  # データの年（ファイルの年）
+    pref_code: Mapped[str] = mapped_column(String(2))  # 都道府県コード（福岡は "90"）
+    station_code: Mapped[str] = mapped_column(String(3))  # 警察署等コード
+    report_no: Mapped[str] = mapped_column(String(4))  # 本票番号
+    # timezone=True：タイムゾーン付きで保存する（発生日時は日本時間）
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    severity: Mapped[int] = mapped_column(SmallInteger)  # 事故内容：1=死亡, 2=負傷
+    deaths: Mapped[int] = mapped_column(SmallInteger)  # 死者数
+    injuries: Mapped[int] = mapped_column(SmallInteger)  # 負傷者数
+    road_shape: Mapped[str] = mapped_column(String(2))  # 道路形状（01=交差点, 14=単路 など）
+    accident_type: Mapped[str] = mapped_column(String(2))  # 事故類型（01=人対車両 など）
+    # 発生地点。Geometry は GeoAlchemy2 が提供する PostGIS の図形の列。
+    # spatial_index=False：インデックスは上の __table_args__ で名前を付けて明示的に作る。
+    geom: Mapped[WKBElement] = mapped_column(Geometry("POINT", srid=SRID, spatial_index=False))
+    # 元の行をまるごと（見出し → 値）。年によって項目が違うので、使わない項目も捨てずに残す
+    raw: Mapped[dict[str, Any]] = mapped_column(JSONB)

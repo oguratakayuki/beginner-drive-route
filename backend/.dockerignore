@@ -1,0 +1,7 @@
+# イメージに入れないもの（データは compose.yaml でマウントする）
+.venv/
+data/
+cache/
+.pytest_cache/
+.ruff_cache/
+**/__pycache__/

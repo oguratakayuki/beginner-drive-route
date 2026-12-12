@@ -18,6 +18,10 @@
 | **FastAPI** | 0.168.0 | 直接 | Web API。型ヒントからリクエストの検証と API の説明ページ（`/docs`）を自動で作る | 9 |
 | **uvicorn** | 0.56.0 | 直接（起動コマンド） | FastAPI のアプリを動かすサーバー | 9 |
 | **Pydantic / Starlette** | — | 間接 | FastAPI が内部で使う（Pydantic：値の検証、Starlette：HTTP の処理） | 9 |
+| **SQLAlchemy** | 2.1.10 | 直接 | DB への接続とテーブルの定義（モデル）、SQL の組み立て（Rails の ActiveRecord に相当） | 10 |
+| **GeoAlchemy2** | 0.21.0 | 直接 | PostGIS の図形の列（`Geometry`）と、shapely の図形との変換（`from_shape`） | 10 |
+| **Alembic** | 1.20.1 | 直接 | テーブルの作成・変更の履歴（マイグレーション。`rails db:migrate` に相当） | 10 |
+| **psycopg** | 3.3.10 | 間接 | SQLAlchemy が PostgreSQL に接続するときに使うドライバ（Ruby の pg gem） | 10 |
 
 ### 標準ライブラリ
 
@@ -29,6 +33,8 @@
 | `pathlib` | 保存先パスの組み立て、ディレクトリ作成 | config, export |
 | `json` | GeoJSON の書き出し（`ensure_ascii=False` で日本語をそのまま保存） | export |
 | `typing` | 型ヒント（`Any`、`Annotated`） | 各所、api |
+| `os` | 環境変数 `DATABASE_URL` の読み取り | db |
+| `zoneinfo` | 日本時間（`Asia/Tokyo`）の日時 | tests（今後は事故データの取り込み） |
 | `contextlib` | サーバーの起動時の処理（`asynccontextmanager` で lifespan を作る） | api |
 | `argparse` | `run_route.py` のコマンドライン引数 | scripts |
 | `collections` | 値の件数を数える（`Counter`） | scripts |
@@ -38,7 +44,8 @@
 | ツール | 用途 |
 |---|---|
 | **uv** | Python のバージョン管理・仮想環境・依存関係の管理（`uv sync`, `uv run`） |
-| **pytest** | テスト（95件） |
+| **pytest** | テスト（99件。`db` の印が付いた4件は Docker の DB が必要） |
+| **Docker Compose** | DB（PostgreSQL 17 + PostGIS 3.5、`imresamu/postgis`）と backend の起動 |
 | **httpx2** | FastAPI の `TestClient` が内部で使う HTTP クライアント（テストのときだけ） |
 | **ruff** | lint とフォーマット |
 
@@ -47,7 +54,7 @@
 | ライブラリ | 理由 |
 |---|---|
 | scikit-learn | OSMnx の `nearest_nodes` は、緯度経度のグラフだと scikit-learn（BallTree）を必要とする。NumPy の全探索で代わりにした（県全域の約25万ノードでも1回約5ms） |
-| データベース（PostGIS など） | 県全域に広げるときに検討したが、グラフはメモリに約1.4GB で収まり、起動も約8秒だったので、ファイルとメモリのままにした（[設計書 step3 §4.6](design/step3.md)） |
+| データベースでのルート探索（pgRouting） | 県全域に広げるときに検討したが、グラフはメモリに約1.4GB で収まり、起動も約8秒だったので、探索用のグラフはファイルとメモリのままにした（[設計書 step3 §4.6](design/step3.md)）。DB は記録・集計するデータに使う（機能10） |
 
 ## frontend（TypeScript）
 

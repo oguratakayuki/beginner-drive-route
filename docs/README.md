@@ -40,12 +40,13 @@
 | 7 | [地図表示](features/07-map.md) | frontend |
 | 8 | [サイドパネル](features/08-side-panel.md) | frontend |
 | 9 | [ルート API](features/09-api.md) | backend |
+| 10 | [データベースと開発環境（Docker Compose）](features/10-database.md) | backend |
 
 ## 設計書（design/）
 
 - [ステップ1：道路データ取得・リスクスコア・ルート探索](design/step1.md)
 - [ステップ2：React + TypeScript による地図表示](design/step2.md)
-- [ステップ3（3a・県全域化 実装済み）：地点の選択・交通事故データ・練習シーン](design/step3.md)
+- [ステップ3（3a・県全域化 実装済み、3b 実装中）：地点の選択・交通事故データ・練習シーン](design/step3.md)
 
 ## 表記のルール
 

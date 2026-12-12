@@ -1,18 +1,22 @@
 [project]
 name = "saferoute"
 version = "0.1.0"
-description = "初心者ドライバー向け練習ルート探索（福岡市中央区）と防犯・防災マップのための道路解析バックエンド"
+description = "初心者ドライバー向け練習ルート探索（福岡県）と防犯・防災マップのための道路解析バックエンド"
 authors = [
     { name = "oguratakayuki", email = "4105216+oguratakayuki@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.168.0",
+    "geoalchemy2>=0.21.0",
     "geopandas>=1.2.1",
     "networkx>=3.7",
     "numpy>=2.5.5",
     "osmnx>=2.2.0",
+    "psycopg[binary]>=3.3.10",
     "shapely>=2.2.0",
+    "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.56.0",
 ]
 
@@ -39,3 +43,6 @@ known-local-folder = ["conftest"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "db: Docker の DB（docker compose up -d db）が必要なテスト。`-m \"not db\"` で除ける",
+]

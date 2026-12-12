@@ -11,6 +11,7 @@ flowchart LR
         F1[1. 道路グラフ取得] --> F2[2. リスクスコア]
         F9[9. ルート API] --> F3[3. ルート探索] --> F4[4. 要注意ポイント] --> F5[5. GeoJSON 変換]
         F2 -. "起動時に1回" .-> F9
+        F10[("10. DB<br/>PostgreSQL + PostGIS")]
     end
     subgraph frontend["frontend（React + TypeScript）"]
         F6[6. データ読み込み] --> F7[7. 地図表示]
@@ -38,6 +39,7 @@ flowchart LR
 | 7 | [地図表示](features/07-map.md) | ルートをリスクで色分けし、最短経路・要注意ポイント・出発/到着を描く。クリックで地点を置き、ドラッグで動かす。「全体を表示」ボタン | `RouteData` → 地図 | `components/RouteMap.tsx`, `geo.ts`, `risk.ts` |
 | 8 | [サイドパネル](features/08-side-panel.md) | 地点の選択・α のスライダー・最短経路との比較表・凡例・要注意ポイント一覧（クリックで地図移動） | `RouteState` → パネル | `components/SidePanel.tsx`, `App.tsx` |
 | 9 | [ルート API](features/09-api.md) | `GET /api/route` で地点と α を受け取り、機能3〜5をその場で実行して返す。入力の誤りは日本語の理由付きで 400 | 地点・α → GeoJSON 3つ | `api.py`, `service.py` |
+| 10 | [データベースと開発環境](features/10-database.md) | Docker Compose で DB（PostgreSQL + PostGIS）と backend を起動する。テーブルは Alembic のマイグレーションで作る。記録・集計するデータ（事故データなど）の置き場所 | `DATABASE_URL` → テーブル `accidents` | `compose.yaml`, `db.py`, `migrations/` |
 
 backend のファイルは `backend/src/saferoute/`、frontend のファイルは `frontend/src/` の下にあります。
 
@@ -62,6 +64,6 @@ backend のファイルは `backend/src/saferoute/`、frontend のファイル�
 
 | 対象 | 方法 |
 |---|---|
-| backend | pytest 95件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API）と ruff |
+| backend | pytest 99件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション）と ruff。DB のテスト4件は Docker の DB が必要 |
 | frontend | TypeScript（strict）による型チェック、oxlint |
 | 画面の動作 | Playwright で実際にクリックして確認（ポップアップ、一覧クリックでの地図移動、最短経路の切替、地点の選択・ドラッグ、α、エリア外のエラー表示、県全域での長距離ルート・海の上のエラー） |

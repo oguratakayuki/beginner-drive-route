@@ -30,10 +30,18 @@ uv run pytest                             # テスト
 
 ## 起動（API ＋ 画面）
 
-ターミナルを2つ使い、backend の API と frontend の開発サーバーを両方起動します。
+DB（PostgreSQL + PostGIS）と backend の API は Docker Compose で、frontend の開発サーバーは手元で起動します。
 
 ```bash
-# ターミナル1：API（http://localhost:8000/docs で API の説明ページを見られる）
+# ターミナル1：DB と API（http://localhost:8000/docs で API の説明ページを見られる）
+docker compose up -d                                                  # 初回はイメージの作成に数分
+docker compose exec backend uv run --no-sync alembic upgrade head     # テーブルを最新の状態に
+docker compose logs -f backend                                        # 受け付け開始まで約20秒
+```
+
+Docker を使わずに API だけ動かすこともできます（DB を使う機能とテストは、`docker compose up -d db` で DB だけ起動しておく）。
+
+```bash
 cd backend
 uv run uvicorn saferoute.api:app --reload --port 8000   # 受け付け開始まで約8秒
 ```
@@ -47,7 +55,7 @@ npm run dev     # http://localhost:5173 を開く
 
 画面からの `/api` へのリクエストは、Vite の proxy で backend（ポート 8000）へ転送されます。
 地図をクリックすると出発地・到着地を置けます（福岡県内。点線は県境）。
-`--reload` はファイルを保存するたびに再起動し、そのたびに道路グラフを読み込み直します（約8秒）。
+`--reload` はファイルを保存するたびに再起動し、そのたびに道路グラフを読み込み直します。
 
 ## データ出典
 
