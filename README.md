@@ -1,6 +1,6 @@
 # beginner-drive-route
 
-福岡市中央区（六本松〜天神・大濠周辺）を対象にした、初心者ドライバー向け練習ルート作成 MVP。
+福岡県全域を対象にした、初心者ドライバー向け練習ルート作成 MVP（ステップ3a までは福岡市中央区の六本松〜天神で作り、県全域に広げた）。
 将来的に防犯・防災マップへ拡張することを前提に設計しています。
 
 - `backend/` … Python：OSM 道路データ取得・リスクスコア算出・ルート探索・要注意ポイント・ルート API（FastAPI）
@@ -24,8 +24,9 @@ uv run pytest                             # テスト
 出力された `backend/data/output/preview.geojson` を [geojson.io](https://geojson.io) にドラッグすると、
 リスクで色分けしたルート・最短経路（灰色）・要注意ポイントを地図で確認できます。
 
-初回実行時に Overpass API から道路データを取得し、`backend/data/cache/` に保存します。
-2回目以降はキャッシュを使います。
+初回実行時に Overpass API から福岡県全域の道路データを取得し、`backend/data/cache/` に保存します。
+**初回は約46分かかります**（約25万交差点・約68万区間。Overpass API への12回の問い合わせと混雑による待ち時間）。
+2回目以降はキャッシュから数秒で読み込みます。メモリは約1.4GB 使います。
 
 ## 起動（API ＋ 画面）
 
@@ -34,7 +35,7 @@ uv run pytest                             # テスト
 ```bash
 # ターミナル1：API（http://localhost:8000/docs で API の説明ページを見られる）
 cd backend
-uv run uvicorn saferoute.api:app --reload --port 8000
+uv run uvicorn saferoute.api:app --reload --port 8000   # 受け付け開始まで約8秒
 ```
 
 ```bash
@@ -45,7 +46,8 @@ npm run dev     # http://localhost:5173 を開く
 ```
 
 画面からの `/api` へのリクエストは、Vite の proxy で backend（ポート 8000）へ転送されます。
-地図をクリックすると出発地・到着地を置けます（点線の枠の中）。
+地図をクリックすると出発地・到着地を置けます（福岡県内。点線は県境）。
+`--reload` はファイルを保存するたびに再起動し、そのたびに道路グラフを読み込み直します（約8秒）。
 
 ## データ出典
 

@@ -16,10 +16,10 @@ import argparse
 
 from saferoute.config import OUTPUT_DIR
 from saferoute.export import GeoJSON, save_geojson
-from saferoute.fetch import load_graph
+from saferoute.fetch import load_area, load_graph
 from saferoute.routing import DEFAULT_ALPHA
 from saferoute.scoring import score_graph
-from saferoute.service import parse_latlon, plan_route, plan_to_geojson
+from saferoute.service import RoadNetwork, parse_latlon, plan_route, plan_to_geojson
 
 DEFAULT_ORIGIN = "33.5806,130.3776"  # 六本松駅付近
 DEFAULT_DESTINATION = "33.5916,130.3988"  # 天神駅付近
@@ -65,9 +65,12 @@ def main() -> None:
     parser.add_argument("--alpha", type=float, default=DEFAULT_ALPHA, help="リスク回避度 α")
     args = parser.parse_args()  # args.origin, args.destination, args.alpha で値を読める
 
-    graph = score_graph(load_graph())
+    network = RoadNetwork.build(score_graph(load_graph()), load_area())
+    graph = network.graph
     # 入力チェックからルート探索・要注意ポイントまでは、API と共通の plan_route に任せる。
-    plan = plan_route(graph, parse_latlon(args.origin), parse_latlon(args.destination), args.alpha)
+    plan = plan_route(
+        network, parse_latlon(args.origin), parse_latlon(args.destination), args.alpha
+    )
     route, baseline, cautions = plan.route, plan.baseline, plan.cautions
 
     # 辞書から3つの値を取り出す（キーの順番ではなく名前で取り出しているので取り違えない）。

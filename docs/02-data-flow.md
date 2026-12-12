@@ -8,8 +8,8 @@
 ```mermaid
 flowchart TD
     OSM[("OpenStreetMap<br/>way / node ＋ タグ")]
-    G1["道路グラフ MultiDiGraph<br/>ノード 1,706 / エッジ 4,737"]
-    CACHE[("chuo_drive.graphml<br/>キャッシュ")]
+    G1["道路グラフ MultiDiGraph（福岡県全域）<br/>ノード 245,061 / エッジ 684,162"]
+    CACHE[("GraphML ＋ pickle<br/>キャッシュ")]
     G2["リスク付きグラフ<br/>各エッジに risk, reasons"]
     R["Route<br/>通るエッジの列＋集計値"]
     C["Caution のリスト<br/>地点・種別・説明文"]

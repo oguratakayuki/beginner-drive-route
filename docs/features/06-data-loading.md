@@ -4,7 +4,7 @@
 |---|---|
 | ファイル | [`data.ts`](../../frontend/src/data.ts), [`types.ts`](../../frontend/src/types.ts), [`vite.config.ts`](../../frontend/vite.config.ts) |
 | 入力 | 出発地・到着地・α（App の状態） |
-| 出力 | `RouteState`（直前に取得したルート・取得中か・エラーメッセージ） |
+| 出力 | `RouteState`（直前に取得したルート・取得中か・エラーメッセージ）、`AreaOutline`（県境） |
 | 主なライブラリ | React（`useState`, `useEffect`）、ブラウザの `fetch`, `AbortController` |
 
 ## 目的
@@ -74,7 +74,7 @@ export async function fetchRoute(request: RouteRequest, signal?: AbortSignal): P
 
 - `URLSearchParams` はクエリ文字列を組み立て、必要な文字をエスケープします。
 - `fetch` は 400 などのエラーでも例外を投げないので、`response.ok` を自分で調べます。
-- 400 のとき、backend は `{"detail": "出発地が対象エリアの外です…"}` の形で理由を返すので、それをそのまま画面に出します。
+- 400 のとき、backend は `{"detail": "出発地が対象エリア（福岡県）の外です…"}` の形で理由を返すので、それをそのまま画面に出します。
 
 ### 状態の型（data.ts）
 
@@ -117,6 +117,27 @@ export function useRoute({ origin, destination, alpha }: RouteRequest): RouteSta
   これにより、遅れて届いた古い結果で画面が上書きされることを防ぎます。
 - **取得中かどうかは計算で求める**：結果に「どのリクエストへの結果か」（`key`）を付けておき、今の `key` と違えば取得中とみなします。
   取得中を別の state にすると effect の中で同期的に更新することになり、余分な再描画が起きるため（oxlint の `react/set-state-in-effect` が警告します）。
+
+### 県境（data.ts の useArea）
+
+```ts
+export function useArea(): AreaOutline | null {
+  const [area, setArea] = useState<AreaOutline | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/area', { signal: controller.signal })
+      .then((response) => (response.ok ? (response.json() as Promise<AreaOutline>) : null))
+      .then(setArea)
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])   // 空の依存配列：最初の描画のあとに1回だけ実行
+  return area
+}
+```
+
+- 地図に枠を描くための県境（約300点、7KB）を1回だけ取得します。
+- 失敗しても枠が出ないだけで、ルートには影響しないので、エラーは表示しません（backend が止まっているときは、ルートの方でエラーが出ます）。
+- `AbortController` で中止するのは、開発時の React の StrictMode では effect が2回実行されるためです（1回目のリクエストを中止する）。
 
 ## 設計判断
 

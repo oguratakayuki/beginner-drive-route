@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { RouteMap } from './components/RouteMap'
 import { SidePanel } from './components/SidePanel'
-import { type RouteData, useRoute } from './data'
+import { type RouteData, useArea, useRoute } from './data'
 import type { LatLng } from './geo'
 
 /** 地図のクリックでどちらの地点を置くか */
@@ -25,6 +25,7 @@ export default function App() {
   // ルートを取り直すと番号の意味が変わるので、別のルートの選択は無効として扱う。
   const [selected, setSelected] = useState<{ data: RouteData; index: number } | null>(null)
 
+  const area = useArea()
   const { data, loading, error } = useRoute({ origin, destination, alpha })
   const selectedCaution = data && selected?.data === data ? selected.index : null
   const selectCaution = (index: number) => data && setSelected({ data, index })
@@ -43,6 +44,7 @@ export default function App() {
     <div className="layout">
       <main className="map-area">
         <RouteMap
+          area={area}
           data={data}
           origin={origin}
           destination={destination}

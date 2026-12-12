@@ -30,7 +30,7 @@ frontend はこのファイルを読むだけにして、計算ロジックを�
   ↓
 load_graph() → score_graph()
   ↓
-nearest_node() で出発地・目的地の交差点を決める
+NodeIndex.nearest() で出発地・目的地の交差点を決める（plan_route の中）
   ↓
 find_route(α) と find_route(0)、find_cautions()
   ↓

@@ -9,9 +9,15 @@ fixture ではない定数（座標）は、parametrize の表で使うために
 import networkx as nx
 import pytest
 
+from saferoute.area import TargetArea
 from saferoute.scoring import score_graph
+from saferoute.service import RoadNetwork
 
-# 地点の座標（緯度, 経度）。対象エリア（config.TARGET_AREA）の中に置いている。
+# テスト用の対象エリア。本物は福岡県の境界（複雑なポリゴン）だが、テストでは
+# 「中と外」がひと目でわかる矩形にする（値はステップ3a までの中央区の範囲）。
+TEST_AREA = TargetArea.from_bounds(west=130.366, south=33.574, east=130.408, north=33.598)
+
+# 地点の座標（緯度, 経度）。TEST_AREA の中に置いている。
 # service と API は「エリアの外」を弾くので、テスト用のグラフもエリアの中でなければならない。
 SOUTH = (33.584, 130.385)  # ノード1
 CENTER = (33.585, 130.385)  # ノード2（十字路）
@@ -19,6 +25,9 @@ EAST = (33.585, 130.386)  # ノード3
 NORTH = (33.586, 130.385)  # ノード4
 WEST = (33.585, 130.384)  # ノード5
 ISOLATED = (33.590, 130.390)  # ノード6（出ていく一方通行しかない）
+# エリアの南西の角の近く。エリアの中だが、いちばん近いノード1まで約2km 離れている
+# （本番では「海の上」に当たる地点）。
+FAR_FROM_ROADS = (33.575, 130.367)
 
 
 @pytest.fixture
@@ -52,3 +61,13 @@ def area_graph() -> nx.MultiDiGraph:
     g.add_edge(6, 3, highway="residential", length=500.0, oneway=True)
     # 本番と同じく、タグから risk と reasons を計算して書き込む。
     return score_graph(g)
+
+
+@pytest.fixture
+def network(area_graph) -> RoadNetwork:
+    """area_graph と TEST_AREA をまとめた RoadNetwork（service と API が受け取る形）。
+
+    fixture は別の fixture を引数で受け取れる（area_graph が先に作られる）。
+    RSpec の let が別の let を参照するのと同じ。
+    """
+    return RoadNetwork.build(area_graph, TEST_AREA)

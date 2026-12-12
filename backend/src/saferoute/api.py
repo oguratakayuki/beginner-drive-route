@@ -8,6 +8,7 @@
 
 エンドポイント:
   GET /api/route?from=33.5806,130.3776&to=33.5916,130.3988&alpha=2
+  GET /api/area … 対象エリア（福岡県）の境界線。画面に枠として描く
   GET /docs … FastAPI が型ヒントから自動生成する API の説明ページ（ブラウザで試せる）
 
 [FastAPI の考え方（Ruby との対比）]
@@ -26,15 +27,15 @@ from contextlib import asynccontextmanager
 # Annotated[型, 追加情報] は、型ヒントに FastAPI 向けの情報（Query の検証など）を添える書き方。
 from typing import Annotated
 
-import networkx as nx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 
 from saferoute.export import GeoJSON
-from saferoute.fetch import load_graph
+from saferoute.fetch import load_area, load_graph
 from saferoute.routing import DEFAULT_ALPHA
 from saferoute.scoring import score_graph
 from saferoute.service import (
     MAX_ALPHA,
+    RoadNetwork,
     RouteRequestError,
     parse_latlon,
     plan_route,
@@ -43,23 +44,23 @@ from saferoute.service import (
 
 
 # lifespan：サーバーの起動時と終了時に1回だけ実行する処理。
-# 道路グラフの読み込みとスコア付与は数秒かかるので、リクエストごとではなく起動時に1回だけ行い、
-# app.state（アプリ全体で共有する入れ物）に置いておく。
+# 道路グラフの読み込み（約2秒）とスコア付与（約4秒）は時間がかかるので、
+# リクエストごとではなく起動時に1回だけ行い、app.state（アプリ全体で共有する入れ物）に置いておく。
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    app.state.graph = score_graph(load_graph())
+    app.state.network = RoadNetwork.build(score_graph(load_graph()), load_area())
     yield  # ここでサーバーが動き続ける。yield の後に書いた処理は終了時に実行される
 
 
 app = FastAPI(title="初心者ドライバー向け練習ルート API", lifespan=lifespan)
 
 
-def get_graph(request: Request) -> nx.MultiDiGraph:
-    """起動時に読み込んだ道路グラフを返す（Depends で各エンドポイントに渡す）。
+def get_network(request: Request) -> RoadNetwork:
+    """起動時に用意した道路グラフ一式を返す（Depends で各エンドポイントに渡す）。
 
-    テストでは app.dependency_overrides[get_graph] で小さなグラフに差し替える。
+    テストでは app.dependency_overrides[get_network] で小さなグラフに差し替える。
     """
-    return request.app.state.graph
+    return request.app.state.network
 
 
 @app.get("/api/route")
@@ -68,7 +69,7 @@ def get_route(
     # alias="from"：URL では ?from=... だが、from は Python の予約語なので引数名は origin にする。
     origin: Annotated[str, Query(alias="from", description="出発地 '緯度,経度'")],
     destination: Annotated[str, Query(alias="to", description="到着地 '緯度,経度'")],
-    graph: Annotated[nx.MultiDiGraph, Depends(get_graph)],
+    network: Annotated[RoadNetwork, Depends(get_network)],
     # ge / le は「以上 / 以下」。範囲外なら関数が呼ばれる前に 422 エラーが返る。
     alpha: Annotated[
         float, Query(ge=0, le=MAX_ALPHA, description="リスク回避度 α")
@@ -81,9 +82,19 @@ def get_route(
     グラフは読むだけで書き換えないので、複数のリクエストから同時に使っても安全。
     """
     try:
-        plan = plan_route(graph, parse_latlon(origin), parse_latlon(destination), alpha)
+        plan = plan_route(network, parse_latlon(origin), parse_latlon(destination), alpha)
     except RouteRequestError as error:
         # 入力が原因のエラーは 400 にし、日本語のメッセージを {"detail": "..."} として返す。
         raise HTTPException(status_code=400, detail=str(error)) from error
     # 辞書を返すと、FastAPI が JSON に変換してレスポンスにする（Rails の render json: に相当）。
-    return plan_to_geojson(graph, plan)
+    return plan_to_geojson(network.graph, plan)
+
+
+@app.get("/api/area")
+def get_area(network: Annotated[RoadNetwork, Depends(get_network)]) -> GeoJSON:
+    """対象エリアの境界線（簡略化した GeoJSON の Feature）を返す。
+
+    ステップ3a までは frontend にも範囲の数値を書いていたが、県の境界は複雑な形なので、
+    backend の値を1か所の正として、画面はここから読む。
+    """
+    return network.area.outline_geojson()

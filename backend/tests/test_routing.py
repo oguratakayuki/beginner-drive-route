@@ -4,7 +4,7 @@
 - α=0 では、リスクを無視した普通の最短経路になること（比較の基準として使えること）
 - α を上げると、遠回りでもリスクの低い道を選ぶこと（このアプリの中心となる振る舞い）
 - 同じ2交差点間に道が複数あるとき、コストの安い方を通り、それを正しく記録すること
-- 緯度経度から最寄りの交差点を選べること
+- 緯度経度から最寄りの交差点を選べること（その距離もわかること）
 
 [テスト用のグラフ]
 実データではなく、結果を手計算できる小さなグラフを使う。
@@ -19,7 +19,7 @@
 import networkx as nx
 import pytest
 
-from saferoute.routing import find_route, nearest_node
+from saferoute.routing import NodeIndex, find_route, nearest_node
 
 
 # fixture：テスト関数の引数に `graph` と書くと、この関数の戻り値が渡される（RSpec の let(:graph)）。
@@ -89,3 +89,21 @@ def test_nearest_node(graph):
     """
     # lat=..., lon=... のようにキーワード引数で渡すと、緯度と経度の取り違えを防げる。
     assert nearest_node(graph, lat=33.5791, lon=130.3711) == 3
+
+
+def test_node_index_returns_node_and_distance(graph):
+    """NodeIndex.nearest が、最寄りのノードとそこまでの距離（メートル）を返すこと。
+
+    緯度 0.001度は約111m。(33.578, 130.371) はノード3 (33.579, 130.371) の約111m 南
+    （ノード1・2 は約240m 離れている）。
+    担保すること: service が「海の上など、道路から遠すぎる地点」を距離で判断できること。
+    NodeIndex は座標の配列を1回だけ作り、何度でも使い回せる（API は起動時に1回作る）。
+    """
+    index = NodeIndex(graph)
+
+    nearest = index.nearest(lat=33.578, lon=130.371)
+
+    assert nearest.node == 3
+    # pytest.approx は「ほぼ等しい」を確かめる（浮動小数点の誤差を許す）。
+    # RSpec の be_within(1).of(111) に相当。
+    assert nearest.distance_m == pytest.approx(111, abs=1)

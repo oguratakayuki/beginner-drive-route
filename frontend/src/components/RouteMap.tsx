@@ -6,21 +6,22 @@ import L, { type LatLngBoundsExpression, type PathOptions } from 'leaflet'
 import { useEffect, useRef } from 'react'
 import {
   CircleMarker,
+  GeoJSON,
   MapContainer,
   Marker,
   Polyline,
   Popup,
-  Rectangle,
   TileLayer,
   useMap,
   useMapEvents,
 } from 'react-leaflet'
-import type { RouteData } from '../data'
-import { boundsOf, type LatLng, roundLatLng, TARGET_AREA, toLatLng } from '../geo'
+import type { AreaOutline, RouteData } from '../data'
+import { boundsOf, type LatLng, roundLatLng, toLatLng } from '../geo'
 import { BASELINE_COLOR, CAUTION_COLOR, CAUTION_KIND_LABEL, riskLevel } from '../risk'
 import type { Caution, RouteSegment } from '../types'
 
 type Props = {
+  area: AreaOutline | null // 対象エリアの境界線（取得できるまでは null）
   data: RouteData | null
   origin: LatLng
   destination: LatLng
@@ -43,6 +44,7 @@ const AREA_COLOR = '#1f4e79'
 const FIT_OPTIONS: L.FitBoundsOptions = { paddingTopLeft: [40, 64], paddingBottomRight: [40, 40] }
 
 export function RouteMap({
+  area,
   data,
   origin,
   destination,
@@ -62,18 +64,29 @@ export function RouteMap({
   const bounds = boundsOf([origin, destination, ...routePoints])
 
   return (
+    // bounds は最初の表示範囲だけに使われる（あとから props が変わっても地図は動かない）。
     // zoomSnap=0.5：縮尺を 0.5 段階で合わせ、ルートが画面にちょうど収まるようにする
-    <MapContainer bounds={TARGET_AREA} zoomSnap={0.5}>
+    <MapContainer
+      bounds={boundsOf([origin, destination])}
+      boundsOptions={FIT_OPTIONS}
+      zoomSnap={0.5}
+    >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
 
-      {/* 対象エリアの枠。interactive=false でクリックを地図に通す（枠の中をクリックして地点を置ける） */}
-      <Rectangle
-        bounds={TARGET_AREA}
-        pathOptions={{ color: AREA_COLOR, weight: 2.5, dashArray: '10 6', fill: false, interactive: false }}
-      />
+      {/*
+        対象エリア（県境）の枠。interactive=false でクリックを地図に通す（枠の中をクリックして地点を置ける）。
+        react-leaflet の GeoJSON は data が変わっても描き直さないが、境界線は1回しか取得しないので問題ない。
+      */}
+      {area && (
+        <GeoJSON
+          data={area}
+          style={{ color: AREA_COLOR, weight: 2.5, dashArray: '10 6', fill: false }}
+          interactive={false}
+        />
+      )}
 
       {/* 下に描いたものほど上に重なるので、最短経路 → ルート → 要注意ポイント → 地点の順 */}
       {data && showBaseline &&

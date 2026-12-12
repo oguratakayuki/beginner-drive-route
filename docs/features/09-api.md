@@ -2,9 +2,9 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`api.py`](../../backend/src/saferoute/api.py), [`service.py`](../../backend/src/saferoute/service.py) |
-| 入力 | `GET /api/route?from=緯度,経度&to=緯度,経度&alpha=2` |
-| 出力 | `{"route": GeoJSON, "baseline": GeoJSON, "cautions": GeoJSON}`（形は機能5のファイルと同じ） |
+| ファイル | [`api.py`](../../backend/src/saferoute/api.py), [`service.py`](../../backend/src/saferoute/service.py), [`routing.py`](../../backend/src/saferoute/routing.py)（`NodeIndex`） |
+| 入力 | `GET /api/route?from=緯度,経度&to=緯度,経度&alpha=2`、`GET /api/area` |
+| 出力 | `{"route": GeoJSON, "baseline": GeoJSON, "cautions": GeoJSON}`（形は機能5のファイルと同じ）、県境の GeoJSON |
 | 主なライブラリ | FastAPI, uvicorn |
 
 ## 目的
@@ -29,10 +29,10 @@ flowchart TD
     req["GET /api/route?from=…&to=…&alpha=…"]:::io --> v["FastAPI：型ヒントで検証<br/>（from/to が必須、α は 0〜10 の数値）"]:::lib
     v -- 失敗 --> e422["422 エラー"]:::io
     v --> api["get_route()（api.py）"]:::own
-    state[("app.state.graph<br/>起動時に1回だけ読み込み・スコア付与")]:::io --> api
+    state[("app.state.network<br/>起動時に1回だけ用意<br/>グラフ・県境・NodeIndex")]:::io --> api
     api --> parse["parse_latlon()<br/>'緯度,経度' → 数値"]:::own
-    parse --> plan["plan_route()（service.py）<br/>エリア内か・同じ交差点でないか"]:::own
-    plan --> nn["nearest_node() × 2"]:::own
+    parse --> plan["plan_route()（service.py）<br/>県内か・道路から遠すぎないか<br/>同じ交差点でないか"]:::own
+    plan --> nn["NodeIndex.nearest() × 2"]:::own
     nn --> fr["find_route()：α と α=0"]:::own
     fr --> fc["find_cautions()"]:::own
     fc --> gj["plan_to_geojson()<br/>route / baseline / cautions"]:::own
@@ -53,14 +53,19 @@ API（`api.py`）とコマンド（`scripts/run_route.py`）は、どちらも�
 同じ処理を2か所に書かないよう、`plan_route()` にまとめました。
 
 ```python
-def plan_route(graph, origin, destination, alpha, area=TARGET_AREA) -> RoutePlan:
+def plan_route(network, origin, destination, alpha) -> RoutePlan:
     if not 0 <= alpha <= MAX_ALPHA:
         raise RouteRequestError(...)
+    nodes = []
     for label, (lat, lon) in [("出発地", origin), ("到着地", destination)]:
-        if not area.contains(lat, lon):
-            raise RouteRequestError(f"{label}が対象エリアの外です: {lat}, {lon}")
-    origin_node = nearest_node(graph, *origin)
-    destination_node = nearest_node(graph, *destination)
+        if not network.area.contains(lat, lon):
+            raise RouteRequestError(f"{label}が対象エリア（福岡県）の外です: {lat}, {lon}")
+        nearest = network.index.nearest(lat, lon)
+        if nearest.distance_m > MAX_SNAP_DISTANCE_M:   # 1km
+            raise RouteRequestError(f"{label}の近くに車で通れる道路がありません（…）")
+        nodes.append(nearest.node)
+    origin_node, destination_node = nodes
+    graph = network.graph
     if origin_node == destination_node:
         raise RouteRequestError("出発地と到着地が近すぎます（同じ交差点になります）")
     try:
@@ -73,32 +78,55 @@ def plan_route(graph, origin, destination, alpha, area=TARGET_AREA) -> RoutePlan
 
 - **利用者の入力が原因のエラー**は、すべて `RouteRequestError`（日本語のメッセージ付き）にそろえます。API はこれを 400 に変換するだけです。
 - エリア外の地点を弾くのは、道路データがないために、最寄りの交差点がエリアの端の無関係な場所になってしまうからです。
+- **道路から遠い地点も弾きます。** OSM の県の境界は海の上まで含むので、玄界灘をクリックすると「いちばん近い岸の交差点」が出発点になってしまいます。
+  最寄りの交差点まで 1km を超えたらエラーにしました。山道は交差点の間が長いこともあるので、ゆとりを持たせています。
+
+### 起動時に用意するもの（RoadNetwork）
+
+```python
+@dataclass(frozen=True)
+class RoadNetwork:
+    graph: nx.MultiDiGraph   # スコア付与済みの道路グラフ
+    area: TargetArea         # 県の境界
+    index: NodeIndex         # 最寄りの交差点を探すための下準備
+
+    @classmethod
+    def build(cls, graph, area) -> "RoadNetwork":
+        return cls(graph=graph, area=area, index=NodeIndex(graph))
+```
+
+- `NodeIndex` は、全ノードの緯度・経度を NumPy の配列にしておくクラスです。配列を作るのに約0.3秒かかるので、リクエストごとではなく起動時に1回だけ作ります。探すのは1回約5ms です。
+- 3つをまとめて1つの引数にしたので、API・コマンド・テストのどれからも `plan_route(network, ...)` と同じ形で呼べます。
 
 ### API（api.py）
 
 ```python
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.graph = score_graph(load_graph())   # 起動時に1回だけ
+    app.state.network = RoadNetwork.build(score_graph(load_graph()), load_area())  # 起動時に1回だけ
     yield
 
 app = FastAPI(title="初心者ドライバー向け練習ルート API", lifespan=lifespan)
 
-def get_graph(request: Request) -> nx.MultiDiGraph:
-    return request.app.state.graph
+def get_network(request: Request) -> RoadNetwork:
+    return request.app.state.network
 
 @app.get("/api/route")
 def get_route(
     origin: Annotated[str, Query(alias="from")],
     destination: Annotated[str, Query(alias="to")],
-    graph: Annotated[nx.MultiDiGraph, Depends(get_graph)],
+    network: Annotated[RoadNetwork, Depends(get_network)],
     alpha: Annotated[float, Query(ge=0, le=MAX_ALPHA)] = DEFAULT_ALPHA,
 ) -> dict[str, GeoJSON]:
     try:
-        plan = plan_route(graph, parse_latlon(origin), parse_latlon(destination), alpha)
+        plan = plan_route(network, parse_latlon(origin), parse_latlon(destination), alpha)
     except RouteRequestError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
-    return plan_to_geojson(graph, plan)
+    return plan_to_geojson(network.graph, plan)
+
+@app.get("/api/area")
+def get_area(network: Annotated[RoadNetwork, Depends(get_network)]) -> GeoJSON:
+    return network.area.outline_geojson()   # 県境（約300点に簡略化）
 ```
 
 | 書き方 | 意味 | Ruby / Rails での近いもの |
@@ -106,11 +134,19 @@ def get_route(
 | `@app.get("/api/route")` | このパスの GET の処理 | Sinatra の `get "/api/route" do` |
 | `Query(alias="from")` | URL では `from`、引数名は `origin`（`from` は Python の予約語） | `params[:from]` |
 | `Query(ge=0, le=10)` | 0 以上 10 以下でなければ、関数を呼ばずに 422 を返す | モデルのバリデーション |
-| `Depends(get_graph)` | 引数の値を関数で用意する。テストで差し替えられる | — |
+| `Depends(get_network)` | 引数の値を関数で用意する。テストで差し替えられる | — |
 | `lifespan` | 起動時・終了時に1回だけ実行する処理 | `config/initializers` |
 | 辞書を `return` | JSON に変換して返す | `render json:` |
 
-- **グラフは起動時に1回だけ用意します。** 読み込みとスコア付与に数秒かかるので、リクエストごとに行うと遅すぎるためです。1回のリクエストは約55ms で返ります（六本松→天神）。
+- **グラフは起動時に1回だけ用意します。** 読み込み（約2秒）とスコア付与（約4秒）に時間がかかるので、リクエストごとに行うと遅すぎるためです。起動から受け付け開始まで約8秒、メモリは約1.4GB です。
+
+| ルート（α=2） | 距離 | 応答時間 | 応答の大きさ |
+|---|---|---|---|
+| 六本松 → 天神 | 3.3km | 約0.03秒 | 29KB |
+| 博多 → 久留米 | 40.5km | 約0.7秒 | 234KB |
+| 小倉 → 大牟田 | 129.8km | 約1.5秒 | 704KB |
+
+ルート（α）と最短経路（α=0）の2回探索するので、長距離では探索1回の約2倍の時間になります。
 - `get_route` は `async def` ではなく `def` で書いています。経路探索は CPU を使う同期処理なので、FastAPI が別スレッドで実行する `def` のほうが、ほかのリクエストを止めません。グラフは読むだけなので、同時に使っても安全です。
 
 ### エラーの返し方
@@ -118,7 +154,7 @@ def get_route(
 | ステータス | いつ | 本文の例 |
 |---|---|---|
 | 200 | 正常 | `{"route": {...}, "baseline": {...}, "cautions": {...}}` |
-| 400 | service が「ルートを作れない」と判断した | `{"detail": "出発地が対象エリアの外です: 33.61, 130.38"}` |
+| 400 | service が「ルートを作れない」と判断した | `{"detail": "到着地が対象エリア（福岡県）の外です: 33.25, 130.3"}`<br/>`{"detail": "到着地の近くに車で通れる道路がありません（最寄りの交差点まで約5.0km）"}` |
 | 422 | 型ヒントの検証に通らない（引数がない、α が範囲外・数値でない） | `{"detail": [{"type": "less_than_equal", ...}]}` |
 
 画面は、`detail` が文字列（400）のときはそのまま表示し、それ以外は「ルートを取得できませんでした（422）」と表示します。
@@ -131,8 +167,9 @@ def get_route(
 
 | ファイル | 内容 |
 |---|---|
-| [`test_service.py`](../../backend/tests/test_service.py) | 緯度経度の文字列の読み取り（形式の誤り4パターン）、正常系、エリア外・同じ交差点・到着できない・α の範囲外 |
-| [`test_api.py`](../../backend/tests/test_api.py) | `TestClient` で HTTP 経由で呼ぶ：200 の形、α の既定値、400 と日本語の理由、422 |
+| [`test_service.py`](../../backend/tests/test_service.py) | 緯度経度の文字列の読み取り（形式の誤り4パターン）、正常系、エリア外・道路から遠い・同じ交差点・到着できない・α の範囲外 |
+| [`test_api.py`](../../backend/tests/test_api.py) | `TestClient` で HTTP 経由で呼ぶ：200 の形、α の既定値、400 と日本語の理由、422、県境の GeoJSON |
+| [`test_routing.py`](../../backend/tests/test_routing.py) | `NodeIndex` が最寄りのノードと距離を返すこと |
 
-- テスト用の道路グラフは [`conftest.py`](../../backend/tests/conftest.py) の小さな十字路です。到着できない地点を作るため、出ていく一方通行しかないノードを1つ入れています。
+- テスト用の道路グラフは [`conftest.py`](../../backend/tests/conftest.py) の小さな十字路で、対象エリアは本物の県境ではなく矩形（`TargetArea.from_bounds`）です。到着できない地点を作るため、出ていく一方通行しかないノードを1つ入れています。
 - API のテストでは `app.dependency_overrides` で道路グラフを差し替えるので、本物の道路データを読み込まずに確かめられます。

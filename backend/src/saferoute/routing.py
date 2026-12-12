@@ -48,24 +48,49 @@ def edge_cost(edge: dict[str, Any], alpha: float) -> float:
     return edge["length"] * (1 + alpha * edge["risk"])
 
 
-def nearest_node(graph: nx.MultiDiGraph, lat: float, lon: float) -> int:
-    """指定した緯度経度に最も近いノード（交差点）を返す。
+@dataclass(frozen=True)
+class NearestNode:
+    """最寄りのノードと、そこまでの直線距離。"""
 
-    osmnx.distance.nearest_nodes は緯度経度のグラフだと scikit-learn が必要になる。
-    対象エリアのノードは 2,000 個程度なので、全ノードとの距離を計算して最小を選ぶ。
+    node: int
+    distance_m: float
+
+
+class NodeIndex:
+    """「最寄りの交差点」を何度も探すための下準備（全ノードの座標を配列にしておく）。
+
+    osmnx.distance.nearest_nodes は緯度経度のグラフだと scikit-learn が必要になるので、
+    全ノードとの距離を NumPy でまとめて計算し、最小を選ぶ。
+    県全域（約25万ノード）でも、配列を作っておけば1回 5ms 程度で済む。
+    配列を作るほう（Python のループ）は約0.3秒かかるので、サーバーの起動時に1回だけ作る。
     """
-    # list(graph.nodes) でノード ID の一覧を配列にする（Ruby の to_a）。
-    node_ids = list(graph.nodes)
-    # [式 for n in リスト] はリスト内包表記（Ruby の node_ids.map { |n| graph.nodes[n]["y"] }）。
-    # それを np.array で NumPy 配列にする。lats[i] と node_ids[i] は同じノードを指す。
-    lats = np.array([graph.nodes[n]["y"] for n in node_ids])
-    lons = np.array([graph.nodes[n]["x"] for n in node_ids])
-    # 1点 (lat, lon) と、配列で渡した全ノードとの距離を「一度に」計算し、距離の配列を返す。
-    distances = ox.distance.great_circle(lat, lon, lats, lons)
-    # np.argmin は「最小値がある位置（添字）」を返す
-    # （Ruby の distances.each_with_index.min_by { |d, _| d }[1]）。
-    # NumPy の整数型を Python の int に変換してから、ノード ID の配列を引いている。
-    return node_ids[int(np.argmin(distances))]
+
+    def __init__(self, graph: nx.MultiDiGraph) -> None:
+        # list(graph.nodes) でノード ID の一覧を配列にする（Ruby の to_a）。
+        self._node_ids = list(graph.nodes)
+        # [式 for n in リスト] はリスト内包表記
+        # （Ruby の node_ids.map { |n| graph.nodes[n]["y"] }）。
+        # それを np.array で NumPy 配列にする。lats[i] と node_ids[i] は同じノードを指す。
+        self._lats = np.array([graph.nodes[n]["y"] for n in self._node_ids])
+        self._lons = np.array([graph.nodes[n]["x"] for n in self._node_ids])
+
+    def nearest(self, lat: float, lon: float) -> NearestNode:
+        """指定した緯度経度に最も近いノード（交差点）と、その距離を返す。"""
+        # 1点 (lat, lon) と、配列で渡した全ノードとの距離を「一度に」計算し、距離の配列を返す。
+        distances = ox.distance.great_circle(lat, lon, self._lats, self._lons)
+        # np.argmin は「最小値がある位置（添字）」を返す
+        # （Ruby の distances.each_with_index.min_by { |d, _| d }[1]）。
+        # NumPy の整数型を Python の int に変換してから、ノード ID の配列を引いている。
+        i = int(np.argmin(distances))
+        return NearestNode(node=self._node_ids[i], distance_m=float(distances[i]))
+
+
+def nearest_node(graph: nx.MultiDiGraph, lat: float, lon: float) -> int:
+    """指定した緯度経度に最も近いノード（交差点）を返す（1回だけ探すとき用）。
+
+    何度も探すときは、NodeIndex を1回作って使い回す（毎回配列を作り直すと遅い）。
+    """
+    return NodeIndex(graph).nearest(lat, lon).node
 
 
 # 名前の先頭の _ は「このモジュールの中だけで使う関数」という慣習

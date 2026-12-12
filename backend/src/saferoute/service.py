@@ -12,10 +12,10 @@ from dataclasses import dataclass
 
 import networkx as nx
 
+from saferoute.area import TargetArea
 from saferoute.caution import Caution, find_cautions
-from saferoute.config import TARGET_AREA, BoundingBox
 from saferoute.export import GeoJSON, cautions_to_geojson, route_to_geojson
-from saferoute.routing import Route, find_route, nearest_node
+from saferoute.routing import NodeIndex, Route, find_route
 
 # (緯度, 経度) のタプルに LatLon という別名を付ける（型エイリアス）。
 LatLon = tuple[float, float]
@@ -23,12 +23,32 @@ LatLon = tuple[float, float]
 # α の上限。設計書の分析で、α が 3.64 を超えるとルートが変わらなくなったので、余裕を持たせて 10。
 MAX_ALPHA = 10.0
 
+# 地点から最寄りの交差点までの距離の上限（メートル）。
+# 県の境界は海の上まで含むので、海をクリックすると「いちばん近い岸の交差点」が選ばれてしまう。
+# 遠すぎる場合は、ルートの出発点が利用者の意図と違う場所になるのでエラーにする。
+# 山道では交差点の間が長いこともあるので、ゆとりを持たせて 1km にしている。
+MAX_SNAP_DISTANCE_M = 1000.0
+
 
 # 利用者の入力が原因で計算できないときの例外。
 # `class X(ValueError)` は ValueError を継承する（Ruby の class X < ArgumentError に近い）。
 # API はこの例外を 400 エラー（リクエストの誤り）に変換し、メッセージをそのまま画面に返す。
 class RouteRequestError(ValueError):
     """入力（地点・α）が原因でルートを作れないことを表す。メッセージは利用者向けの日本語。"""
+
+
+@dataclass(frozen=True)
+class RoadNetwork:
+    """ルートの計算に使うもの一式（サーバーの起動時に1回だけ作り、使い回す）。"""
+
+    graph: nx.MultiDiGraph  # スコア付与済みの道路グラフ
+    area: TargetArea  # 地点を受け付ける範囲
+    index: NodeIndex  # 最寄りの交差点を探すための下準備
+
+    # @classmethod は Ruby の def self.build に相当。graph から index を作る手間をまとめる。
+    @classmethod
+    def build(cls, graph: nx.MultiDiGraph, area: TargetArea) -> "RoadNetwork":
+        return cls(graph=graph, area=area, index=NodeIndex(graph))
 
 
 @dataclass(frozen=True)
@@ -62,30 +82,38 @@ def parse_latlon(text: str) -> LatLon:
 
 
 def plan_route(
-    graph: nx.MultiDiGraph,
+    network: RoadNetwork,
     origin: LatLon,
     destination: LatLon,
     alpha: float,
-    area: BoundingBox = TARGET_AREA,
 ) -> RoutePlan:
     """出発地 → 到着地のルート・比較用の最短経路・要注意ポイントを作る。
 
     次の場合は RouteRequestError を投げる（どれも利用者の入力が原因）:
       - α が 0〜MAX_ALPHA の範囲外
       - 地点が対象エリアの外（道路データがないので、近くの交差点も正しく選べない）
+      - 地点の近く（MAX_SNAP_DISTANCE_M 以内）に交差点がない（海の上など）
       - 2地点の最寄りの交差点が同じ（ルートの長さが 0 になる）
       - 2地点がつながっていない（一方通行の関係で行き止まりになるなど）
     """
     if not 0 <= alpha <= MAX_ALPHA:
         raise RouteRequestError(f"α は 0〜{MAX_ALPHA:g} の範囲で指定してください: {alpha}")
     # 辞書の .items() と同じように、(ラベル, 値) の組を順に調べる。
+    nodes: list[int] = []
     for label, (lat, lon) in [("出発地", origin), ("到着地", destination)]:
-        if not area.contains(lat, lon):
-            raise RouteRequestError(f"{label}が対象エリアの外です: {lat}, {lon}")
+        if not network.area.contains(lat, lon):
+            raise RouteRequestError(f"{label}が対象エリア（福岡県）の外です: {lat}, {lon}")
+        nearest = network.index.nearest(lat, lon)
+        if nearest.distance_m > MAX_SNAP_DISTANCE_M:
+            raise RouteRequestError(
+                f"{label}の近くに車で通れる道路がありません"
+                f"（最寄りの交差点まで約{nearest.distance_m / 1000:.1f}km）"
+            )
+        nodes.append(nearest.node)
 
-    # *origin で (緯度, 経度) を2つの引数に展開して渡す（Ruby の splat と同じ）。
-    origin_node = nearest_node(graph, *origin)
-    destination_node = nearest_node(graph, *destination)
+    # リストの分解代入（Ruby の a, b = [1, 2]）。
+    origin_node, destination_node = nodes
+    graph = network.graph
     if origin_node == destination_node:
         raise RouteRequestError("出発地と到着地が近すぎます（同じ交差点になります）")
 

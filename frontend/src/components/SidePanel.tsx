@@ -38,7 +38,7 @@ export function SidePanel({
   return (
     <aside className="side-panel">
       <h1>初心者ドライバー練習ルート</h1>
-      <p className="subtitle">福岡市中央区（六本松〜天神・大濠）</p>
+      <p className="subtitle">福岡県全域</p>
 
       <section>
         <h2>地点を選ぶ</h2>
@@ -57,7 +57,7 @@ export function SidePanel({
         </div>
         <p className="hint">
           地図をクリックすると<strong>{PICK_LABEL[pickTarget]}</strong>
-          を置きます。置いた地点はドラッグでも動かせます（点線の枠の中）。
+          を置きます。置いた地点はドラッグでも動かせます（福岡県内。点線は県境）。
         </p>
 
         <label className="alpha">

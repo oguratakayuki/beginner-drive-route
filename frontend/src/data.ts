@@ -1,7 +1,8 @@
 /**
- * backend の API（GET /api/route）からルートを取得する。
+ * backend の API（GET /api/route, GET /api/area）からルートと対象エリアを取得する。
  * 開発中は Vite の proxy で /api を backend（localhost:8000）へ転送している（vite.config.ts）。
  */
+import type { Feature, MultiPolygon, Polygon } from 'geojson'
 import { useEffect, useState } from 'react'
 import type { LatLng } from './geo'
 import type { CautionCollection, RouteCollection } from './types'
@@ -50,6 +51,27 @@ export async function fetchRoute(request: RouteRequest, signal?: AbortSignal): P
 }
 
 /** 取得し終えた結果。どのリクエストに対する結果かを key で覚えておく */
+/** 対象エリア（福岡県）の境界線。backend が県境を簡略化して返す */
+export type AreaOutline = Feature<Polygon | MultiPolygon>
+
+/**
+ * 対象エリアの境界線を1回だけ取得するフック（取得できるまでは null）。
+ * 取得に失敗しても枠が出ないだけで、ルートの取得や表示には影響しないので、エラーは表示しない
+ * （backend が止まっているときは、ルートの方でエラーが表示される）。
+ */
+export function useArea(): AreaOutline | null {
+  const [area, setArea] = useState<AreaOutline | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/area', { signal: controller.signal })
+      .then((response) => (response.ok ? (response.json() as Promise<AreaOutline>) : null))
+      .then(setArea)
+      .catch(() => {}) // 中止・通信エラーのときは枠を出さないだけ
+    return () => controller.abort()
+  }, []) // 依存配列が空なので、最初の描画のあとに1回だけ実行される
+  return area
+}
+
 type Result = { key: string; data: RouteData | null; error: string | null }
 
 /** 地点や α が変わるたびにルートを取り直すフック */

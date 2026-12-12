@@ -12,8 +12,8 @@
 | **OSMnx** | 2.2.0 | 直接 | OSM からの道路取得とグラフ化、simplify、GraphML の保存と読み込み、球面上の距離（`great_circle`）と方位角（`calculate_bearing`）の計算 | 1, 3, 4 |
 | **NetworkX** | 3.7 | 直接 | グラフ構造（`MultiDiGraph`）、最短経路探索（`shortest_path` → 双方向ダイクストラ法） | 1〜5 |
 | **NumPy** | 2.5.5 | 直接 | 最寄りノード探索で、全ノードとの距離をまとめて計算する（`np.array`, `np.argmin`） | 3 |
-| **Shapely** | 2.2.0 | 間接（テストでは直接） | 道路の曲がった形（`geometry` の `LineString`）を表す。テストで曲がった道を作るときに直接使う | 1, 4, 5 |
-| **GeoPandas / pandas** | 1.2.1 / 3.1.2 | 間接 | OSMnx がグラフを作るときに内部で使う | 1 |
+| **Shapely** | 2.2.0 | 直接 | 県境のポリゴンの中か外かの判定（`covers`, `prepare`）と、画面に送る境界線の簡略化（`simplify`）。道路の曲がった形（`geometry` の `LineString`）も表す | 1, 4, 5, 9 |
+| **GeoPandas / pandas** | 1.2.1 / 3.1.2 | 直接 / 間接 | 県境の GeoJSON の保存と読み込み（`read_file`）。OSMnx もグラフを作るときに内部で使う | 1 |
 | **requests** | 2.34.2 | 間接 | OSMnx が Overpass API と HTTP 通信するときに使う | 1 |
 | **FastAPI** | 0.168.0 | 直接 | Web API。型ヒントからリクエストの検証と API の説明ページ（`/docs`）を自動で作る | 9 |
 | **uvicorn** | 0.56.0 | 直接（起動コマンド） | FastAPI のアプリを動かすサーバー | 9 |
@@ -23,7 +23,8 @@
 
 | モジュール | 用途 | 使う場所 |
 |---|---|---|
-| `dataclasses` | 書き換えできない設定値・結果の型（`BoundingBox`, `Route`, `Caution`, `FactorResult` など） | config, routing, caution, scoring |
+| `dataclasses` | 書き換えできない値・結果の型（`TargetArea`, `RoadNetwork`, `Route`, `Caution`, `FactorResult` など） | area, service, routing, caution, scoring |
+| `pickle` | 道路グラフを速く読み込むための写しの保存（GraphML 15秒 → pickle 2秒） | fetch |
 | `abc` | リスク要因の基底クラス `RiskFactor`（抽象メソッド `evaluate`） | scoring |
 | `pathlib` | 保存先パスの組み立て、ディレクトリ作成 | config, export |
 | `json` | GeoJSON の書き出し（`ensure_ascii=False` で日本語をそのまま保存） | export |
@@ -37,7 +38,7 @@
 | ツール | 用途 |
 |---|---|
 | **uv** | Python のバージョン管理・仮想環境・依存関係の管理（`uv sync`, `uv run`） |
-| **pytest** | テスト（86件） |
+| **pytest** | テスト（95件） |
 | **httpx2** | FastAPI の `TestClient` が内部で使う HTTP クライアント（テストのときだけ） |
 | **ruff** | lint とフォーマット |
 
@@ -45,7 +46,8 @@
 
 | ライブラリ | 理由 |
 |---|---|
-| scikit-learn | OSMnx の `nearest_nodes` は、緯度経度のグラフだと scikit-learn（BallTree）を必要とする。ノードが約1,700個と少ないので、NumPy の全探索で代わりにした |
+| scikit-learn | OSMnx の `nearest_nodes` は、緯度経度のグラフだと scikit-learn（BallTree）を必要とする。NumPy の全探索で代わりにした（県全域の約25万ノードでも1回約5ms） |
+| データベース（PostGIS など） | 県全域に広げるときに検討したが、グラフはメモリに約1.4GB で収まり、起動も約8秒だったので、ファイルとメモリのままにした（[設計書 step3 §4.6](design/step3.md)） |
 
 ## frontend（TypeScript）
 

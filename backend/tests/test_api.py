@@ -1,4 +1,4 @@
-"""API（GET /api/route）のテスト。
+"""API（GET /api/route, GET /api/area）のテスト。
 
 [このファイルが担保すること]
 - HTTP でリクエストしたときに、frontend が読める形の JSON が返ること
@@ -16,7 +16,7 @@ TestClient を `with` なしで使うと lifespan（起動時の処理）が動�
 import pytest
 from fastapi.testclient import TestClient
 
-from saferoute.api import app, get_graph
+from saferoute.api import app, get_network
 
 from conftest import EAST, SOUTH
 
@@ -27,14 +27,14 @@ def latlon(point: tuple[float, float]) -> str:
 
 
 @pytest.fixture
-def client(area_graph):
-    """道路グラフを area_graph に差し替えた TestClient。
+def client(network):
+    """道路グラフ一式を conftest の network に差し替えた TestClient。
 
     yield の前が準備、後が片付け（RSpec の around フックに近い）。
     差し替えを元に戻さないと、他のテストに影響するので、終わったら必ず消す。
     """
-    # get_graph を呼ぶ代わりに、この無名関数の戻り値（area_graph）を使わせる。
-    app.dependency_overrides[get_graph] = lambda: area_graph
+    # get_network を呼ぶ代わりに、この無名関数の戻り値（network）を使わせる。
+    app.dependency_overrides[get_network] = lambda: network
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -67,7 +67,7 @@ def test_alpha_defaults_when_omitted(client):
 @pytest.mark.parametrize(
     ("params", "message"),
     [
-        ({"from": "33.600,130.385", "to": latlon(EAST)}, "出発地が対象エリアの外"),
+        ({"from": "33.600,130.385", "to": latlon(EAST)}, "出発地が対象エリア"),
         ({"from": "abc", "to": latlon(EAST)}, "'緯度,経度' の形式"),
     ],
 )
@@ -97,3 +97,19 @@ def test_invalid_query_returns_422(client, params):
     担保すること: Query(ge=0, le=MAX_ALPHA) などの検証のルールが実際に効いていること。
     """
     assert client.get("/api/route", params=params).status_code == 422
+
+
+def test_get_area_returns_outline(client):
+    """GET /api/area が、画面に枠として描ける GeoJSON の Feature を返すこと。
+
+    担保すること: frontend が対象エリアの値を持たなくても、backend と同じ範囲を描けること。
+    TEST_AREA は矩形なので、境界線は Polygon になり、角の点を含む。
+    """
+    response = client.get("/api/area")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["type"] == "Feature"
+    assert body["geometry"]["type"] == "Polygon"
+    # GeoJSON の座標は [経度, 緯度] の順。南西の角 (130.366, 33.574) が含まれること。
+    assert [130.366, 33.574] in body["geometry"]["coordinates"][0]

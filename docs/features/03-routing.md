@@ -27,7 +27,7 @@ $$
 ## 処理の流れ
 
 ```
-nearest_node(lat, lon)          … 指定した座標に一番近い交差点を探す
+NodeIndex.nearest(lat, lon)     … 指定した座標に一番近い交差点と、その距離を探す
     ↓
 find_route(origin, dest, α)
     ├─ nx.shortest_path(weight=関数)   … ダイクストラ法（NetworkX）
@@ -41,16 +41,31 @@ find_route(origin, dest, α)
 ### 最寄りの交差点
 
 ```python
-def nearest_node(graph, lat, lon) -> int:
-    node_ids = list(graph.nodes)
-    lats = np.array([graph.nodes[n]["y"] for n in node_ids])
-    lons = np.array([graph.nodes[n]["x"] for n in node_ids])
-    distances = ox.distance.great_circle(lat, lon, lats, lons)
-    return node_ids[int(np.argmin(distances))]
+class NodeIndex:
+    def __init__(self, graph):
+        self._node_ids = list(graph.nodes)
+        self._lats = np.array([graph.nodes[n]["y"] for n in self._node_ids])
+        self._lons = np.array([graph.nodes[n]["x"] for n in self._node_ids])
+
+    def nearest(self, lat, lon) -> NearestNode:
+        distances = ox.distance.great_circle(lat, lon, self._lats, self._lons)
+        i = int(np.argmin(distances))
+        return NearestNode(node=self._node_ids[i], distance_m=float(distances[i]))
+
+def nearest_node(graph, lat, lon) -> int:   # 1回だけ探すとき用
+    return NodeIndex(graph).nearest(lat, lon).node
 ```
 
 OSMnx の `nearest_nodes` は、緯度経度のグラフだと scikit-learn を必要とします。
-ノードは約1,700個と少ないので、全ノードとの距離を計算して最小を選ぶ方法にしました。
+そこで、全ノードとの距離を NumPy でまとめて計算し、最小を選んでいます。
+
+| | 中央区（1,706ノード） | 県全域（245,061ノード） |
+|---|---|---|
+| 配列を作る（Python のループ） | ほぼ0 | 約0.3秒 |
+| 距離の計算と最小値（NumPy） | ほぼ0 | 約5ms |
+
+県全域では配列を作る方が重いので、`NodeIndex` として起動時に1回だけ作り、使い回します。
+距離も返すのは、service が「道路から遠すぎる地点（海の上など）」を判断するためです（[機能9](09-api.md)）。
 
 ### ルート探索
 

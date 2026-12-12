@@ -1,15 +1,32 @@
-"""OpenStreetMap から道路グラフを取得する。
+"""OpenStreetMap から対象エリアの境界と道路グラフを取得する。
 
-Overpass API への負荷と待ち時間を避けるため、一度取得したグラフは
-GraphML としてローカルに保存し、2回目以降はファイルから読み込む。
+Overpass API への負荷と待ち時間を避けるため、一度取得したものはローカルに保存し、
+2回目以降はファイルから読み込む。
+
+県全域の道路グラフは、初回の取得に約46分かかる（Overpass API への12回の問い合わせと、
+混雑による待ち時間）。2回目以降は pickle から約2秒で読み込める。
 """
 
+# pickle は Python のオブジェクトをそのままバイト列に保存・復元する標準ライブラリ
+# （Ruby の Marshal.dump / Marshal.load に相当）。
+# 読み込むときにファイルの中のコードが実行されうるので、自分で作ったファイル以外は読み込まない。
+import pickle
+
 # `import X as Y` は「X モジュールを Y という短い名前で使う」。
-# nx / ox はそれぞれのライブラリの公式ドキュメントでも使われる慣習的な略称。
+# gpd / nx / ox はそれぞれのライブラリの公式ドキュメントでも使われる慣習的な略称。
+import geopandas as gpd
 import networkx as nx
 import osmnx as ox
 
-from saferoute.config import CACHE_DIR, GRAPH_CACHE_FILE, NETWORK_TYPE, TARGET_AREA
+from saferoute.area import TargetArea
+from saferoute.config import (
+    AREA_FILE,
+    CACHE_DIR,
+    GRAPH_CACHE_FILE,
+    GRAPH_PICKLE_FILE,
+    NETWORK_TYPE,
+    TARGET_PLACE,
+)
 
 # 後段のスコア計算で使う OSM タグ。
 # OSMnx はデフォルトでも主要タグを残すが、明示しておくと
@@ -27,20 +44,45 @@ EXTRA_WAY_TAGS = [
 ]
 
 
+def load_area(force_download: bool = False) -> TargetArea:
+    """対象エリア（県の境界）を返す（保存したファイルがあればそれを使う）。"""
+    if AREA_FILE.exists() and not force_download:
+        # GeoDataFrame は「図形の列を持つ表」（pandas の表の地理版）。1行目の図形が県の境界。
+        return TargetArea(gpd.read_file(AREA_FILE).geometry.iloc[0])
+
+    # geocode_to_gdf は Nominatim（OSM の地名検索）で地名を調べ、境界のポリゴンを返す。
+    gdf = ox.geocode_to_gdf(TARGET_PLACE)
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    gdf.to_file(AREA_FILE, driver="GeoJSON")
+    return TargetArea(gdf.geometry.iloc[0])
+
+
 # `force_download: bool = False` は「型ヒント付きの、デフォルト値ありの引数」。
 # Ruby の `def load_graph(force_download: false)` に相当
 # （ただし Python では位置引数 load_graph(True) としても渡せる）。
 def load_graph(force_download: bool = False) -> nx.MultiDiGraph:
-    """対象エリアの道路グラフを返す（キャッシュがあればそれを使う）。
+    """対象エリアの道路グラフを返す（保存したファイルがあればそれを使う）。
 
     戻り値は OSMnx の MultiDiGraph:
       - ノード = 交差点・行き止まり（属性: x=経度, y=緯度, street_count など）
       - エッジ = 道路区間（属性: highway, lanes, oneway, length, geometry など）
     一方通行でない道路は、往復2本の有向エッジとして表現される。
+
+    読み込む順番:
+      1. pickle（GraphML より新しいとき）… 約2秒
+      2. GraphML … 約15秒。読み込んだら pickle を作り直す
+      3. どちらもなければ OSM から取得 … 約46分。GraphML と pickle の両方を保存する
     """
-    # Python の論理演算子は記号ではなく英単語（and / or / not）。Ruby の && / || / ! に相当。
-    if GRAPH_CACHE_FILE.exists() and not force_download:
-        return ox.load_graphml(GRAPH_CACHE_FILE)
+    if not force_download:
+        if _is_fresh_pickle():
+            # `with open(...) as f:` はファイルを開き、ブロックを抜けると自動で閉じる
+            # （Ruby の File.open(path) { |f| ... } と同じ）。"rb" はバイナリの読み込み。
+            with open(GRAPH_PICKLE_FILE, "rb") as f:
+                return pickle.load(f)
+        if GRAPH_CACHE_FILE.exists():
+            graph = ox.load_graphml(GRAPH_CACHE_FILE)
+            _save_pickle(graph)
+            return graph
 
     # OSMnx がエッジの属性として残すタグの一覧に、EXTRA_WAY_TAGS を足す。
     #   set(...)   : リストを集合（重複なし・順序なし）に変換。Ruby の Set.new(...) / to_set。
@@ -48,8 +90,11 @@ def load_graph(force_download: bool = False) -> nx.MultiDiGraph:
     #   sorted(...): 並べ替えた「新しいリスト」を返す（Ruby の sort。元は変更しない）。
     # 集合は順序を持たないので、sorted() で毎回同じ並びに戻している。
     ox.settings.useful_tags_way = sorted(set(ox.settings.useful_tags_way) | set(EXTRA_WAY_TAGS))
-    graph = ox.graph_from_bbox(
-        bbox=TARGET_AREA.as_osmnx_bbox(),
+    # 境界のポリゴンの中の道路を取得する。広い範囲は OSMnx が自動で分割して問い合わせる。
+    # 既定（retain_all=False）では、つながっている最大の道路網だけを残す。
+    # 橋のない島（能古島・相島など）の道路は入らない。
+    graph = ox.graph_from_polygon(
+        load_area(force_download).polygon,
         network_type=NETWORK_TYPE,
         simplify=True,  # 交差点以外の中間ノードをまとめ、1区間=1エッジにする
     )
@@ -58,4 +103,24 @@ def load_graph(force_download: bool = False) -> nx.MultiDiGraph:
     # （途中のディレクトリも作り、既にあってもエラーにしない）。
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     ox.save_graphml(graph, GRAPH_CACHE_FILE)
+    _save_pickle(graph)
     return graph
+
+
+def _is_fresh_pickle() -> bool:
+    """pickle があり、GraphML と同じかそれより新しいか。
+
+    GraphML を取得し直したのに古い pickle を読んでしまうことを防ぐ。
+    stat().st_mtime はファイルの更新時刻（Ruby の File.mtime）。
+    """
+    if not GRAPH_PICKLE_FILE.exists():
+        return False
+    if not GRAPH_CACHE_FILE.exists():
+        return True
+    return GRAPH_PICKLE_FILE.stat().st_mtime >= GRAPH_CACHE_FILE.stat().st_mtime
+
+
+def _save_pickle(graph: nx.MultiDiGraph) -> None:
+    # "wb" はバイナリの書き込み。protocol=5 は Python 3.8 以降の、大きなデータに向いた形式。
+    with open(GRAPH_PICKLE_FILE, "wb") as f:
+        pickle.dump(graph, f, protocol=5)

@@ -273,16 +273,20 @@ $$
 \hat{v} = \operatorname*{arg\,min}_{v \in V} d\big((\varphi, \lambda),\ (\varphi_v, \lambda_v)\big)
 $$
 
-- 計算量は $O(n)$ です（$n$ = ノード数 1,706）。
-- ノード数が多い場合は、BallTree などの**空間インデックス**を使うと $O(\log n)$ 程度で探せます。今回は規模が小さく、依存ライブラリ（scikit-learn）を増やさないことを優先しました。
+- 計算量は $O(n)$ です（$n$ = ノード数。県全域で 245,061）。
+- ノード数が多い場合は、BallTree などの**空間インデックス**を使うと $O(\log n)$ 程度で探せます。
+  県全域でも1回約5ms で済み、依存ライブラリ（scikit-learn）を増やさないことを優先して、全探索のままにしました。
+  重いのはむしろ「全ノードの座標を配列にする」方（Python のループで約0.3秒）なので、`NodeIndex` として起動時に1回だけ作ります。
 - NumPy の配列でまとめて計算する（ベクトル化）ので、Python のループより高速です。
 
 ```python
 # routing.py
-lats = np.array([graph.nodes[n]["y"] for n in node_ids])
-lons = np.array([graph.nodes[n]["x"] for n in node_ids])
-distances = ox.distance.great_circle(lat, lon, lats, lons)  # 1,706個の距離を一度に計算
-return node_ids[int(np.argmin(distances))]
+# NodeIndex.__init__（起動時に1回）
+self._lats = np.array([graph.nodes[n]["y"] for n in self._node_ids])
+self._lons = np.array([graph.nodes[n]["x"] for n in self._node_ids])
+# NodeIndex.nearest（リクエストごと）
+distances = ox.distance.great_circle(lat, lon, self._lats, self._lons)  # 約25万個の距離を一度に計算
+i = int(np.argmin(distances))
 ```
 
 ---

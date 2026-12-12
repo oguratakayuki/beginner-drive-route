@@ -8,57 +8,19 @@
 - ファイル先頭の、三重引用符で囲んだ文字列は「docstring」。モジュール・クラス・関数の説明文で、
   help() や IDE で表示される（Ruby の YARD コメントに近い役割）。
 - Python ではファイル1つが「モジュール」で、そのまま名前空間になる。
-  他のファイルからは `from saferoute.config import TARGET_AREA` のように取り込む
+  他のファイルからは `from saferoute.config import TARGET_PLACE` のように取り込む
   （Ruby の require ＋ module 定義を、ファイル単位で自動的にやってくれるイメージ）。
-- 大文字の変数（TARGET_AREA など）は「定数のつもり」という慣習。
+- 大文字の変数（TARGET_PLACE など）は「定数のつもり」という慣習。
   Ruby と違って再代入しても警告は出ない。
 """
 
 # `from X import Y` は「X モジュールから Y だけを取り込む」。以降 Y の名前で直接使える。
-from dataclasses import dataclass
 from pathlib import Path
 
-
-# @dataclass は、フィールド定義から __init__（Ruby の initialize）や比較・表示用メソッドを
-# 自動生成するデコレータ。frozen=True で作成後の書き換えを禁止する。
-# Ruby 3.2 の `BoundingBox = Data.define(:west, :south, :east, :north)` とほぼ同じ。
-@dataclass(frozen=True)
-class BoundingBox:
-    """緯度経度の矩形範囲。
-
-    OSMnx 2.x の bbox 引数は (west, south, east, north) の順なので、
-    取り違えを防ぐために名前付きで保持し、変換メソッドを用意しておく。
-    """
-
-    # `名前: 型` はフィールド宣言。型ヒントは実行時にはチェックされない
-    # （ruff やエディタが静的に見るための注釈。RBS/Sorbet に近い）。
-    west: float
-    south: float
-    east: float
-    north: float
-
-    # Python のメソッドは第1引数に自分自身（self、Ruby の self）を明示的に受け取る。
-    # `-> tuple[...]` は戻り値の型ヒント。
-    def as_osmnx_bbox(self) -> tuple[float, float, float, float]:
-        # (a, b, c, d) は「タプル」＝変更できない配列（Ruby の配列を freeze したもの）。
-        return (self.west, self.south, self.east, self.north)
-
-    def contains(self, lat: float, lon: float) -> bool:
-        """緯度経度が範囲内にあるか（境界上も含む）。"""
-        # a <= x <= b は Python の連鎖比較（Ruby の x.between?(a, b)）。
-        return self.south <= lat <= self.north and self.west <= lon <= self.east
-
-
-# 福岡市中央区：六本松〜大濠公園〜天神をカバーする範囲。
-# 交差点が範囲外で途切れないよう、少し余白を持たせている。
-# `west=130.366` のようなキーワード引数で渡すと、順番の取り違えを防げる
-# （Ruby のキーワード引数と同じ）。
-TARGET_AREA = BoundingBox(
-    west=130.366,
-    south=33.574,
-    east=130.408,
-    north=33.598,
-)
+# 対象エリア：福岡県全域。OpenStreetMap の行政界をこの名前で検索して使う（area.py）。
+# ステップ3a までは中央区の一部（六本松〜天神、約10km²）の矩形だった。
+# 県全域に広げた経緯と、測った規模・時間は docs/design/step3.md §4.6 を参照。
+TARGET_PLACE = "福岡県, 日本"
 
 # 車で走れる道路のみを対象にする（歩道・自転車道は除外）。
 NETWORK_TYPE = "drive"
@@ -74,4 +36,9 @@ DATA_DIR = BACKEND_ROOT / "data"
 CACHE_DIR = DATA_DIR / "cache"  # OSM から取得した生データ（再取得可能）
 OUTPUT_DIR = DATA_DIR / "output"  # GeoJSON などの生成物（フロントエンドが読む）
 
-GRAPH_CACHE_FILE = CACHE_DIR / "chuo_drive.graphml"
+# 県の境界（OSM の行政界）。GeoJSON で保存する。
+AREA_FILE = CACHE_DIR / "fukuoka_pref_area.geojson"
+# 道路グラフ。GraphML は中身を読める保存形式、pickle は読み込みを速くするための写し。
+#   GraphML の読み込み 15秒 / pickle の読み込み 2秒（県全域、約68万区間）
+GRAPH_CACHE_FILE = CACHE_DIR / "fukuoka_pref_drive.graphml"
+GRAPH_PICKLE_FILE = CACHE_DIR / "fukuoka_pref_drive.pickle"

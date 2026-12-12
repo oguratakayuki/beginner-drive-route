@@ -4,7 +4,7 @@
 |---|---|
 | ファイル | [`components/RouteMap.tsx`](../../frontend/src/components/RouteMap.tsx), [`geo.ts`](../../frontend/src/geo.ts), [`risk.ts`](../../frontend/src/risk.ts) |
 | 入力 | `RouteData`（取得前・エラー時は `null`）、出発地・到着地、表示切替・選択中の地点（App から props で受け取る） |
-| 出力 | 地図（ルート・最短経路・要注意ポイント・出発/到着・対象エリアの枠）と、クリック・ドラッグの操作 |
+| 出力 | 地図（ルート・最短経路・要注意ポイント・出発/到着・県境の枠）と、クリック・ドラッグの操作 |
 | 主なライブラリ | Leaflet, react-leaflet |
 
 ## 目的
@@ -17,14 +17,14 @@
 | 最短経路（比較用） | 濃い灰色の点線（表示切替できる） | — |
 | 要注意ポイント | 紫の丸（選択中は大きく） | 種別と説明のポップアップ、一覧で選択状態になり地図が移動 |
 | 出発・到着 | 「出発」（青）「到着」（黒）の吹き出し | ドラッグで動かせる |
-| 対象エリアの枠 | 紺の点線 | 枠の中の地図をクリックすると地点を置ける |
+| 対象エリアの枠（県境） | 紺の点線 | 枠の中の地図をクリックすると地点を置ける。境界線は API（`/api/area`）から取得する |
 
 ## コンポーネントの構成
 
 ```
 RouteMap
   ├─ MapContainer / TileLayer       … 地図の土台と背景（OSM タイル）
-  ├─ Rectangle                      … 対象エリアの枠（クリックは地図に通す）
+  ├─ GeoJSON                        … 県境の枠（クリックは地図に通す）
   ├─ Polyline × 43                  … 最短経路（showBaseline のときだけ）
   ├─ RouteSegmentLine × 53          … ルートの区間（Polyline + Popup）
   ├─ CautionMarker × 5              … 要注意ポイント（CircleMarker + Popup）
@@ -41,7 +41,7 @@ RouteMap
 ### 地図の土台
 
 ```tsx
-<MapContainer bounds={TARGET_AREA} zoomSnap={0.5}>
+<MapContainer bounds={boundsOf([origin, destination])} boundsOptions={FIT_OPTIONS} zoomSnap={0.5}>
   <TileLayer
     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -50,7 +50,25 @@ RouteMap
 </MapContainer>
 ```
 
-- `bounds`：最初は対象エリア全体を表示し、最初のルートが届いたら `FitBoundsControl` がルート全体に合わせます。
+- `bounds`：最初は出発地と到着地が収まる範囲を表示し、最初のルートが届いたら `FitBoundsControl` がルート全体に合わせます。
+  `MapContainer` の `bounds` は最初の表示にだけ使われ、あとから変わっても地図は動きません。
+  県全体は広すぎて、最初に表示すると市街地の道が見えないため、対象エリア全体ではなく地点のまわりから始めます。
+
+### 県境の枠
+
+```tsx
+{area && (
+  <GeoJSON
+    data={area}
+    style={{ color: AREA_COLOR, weight: 2.5, dashArray: '10 6', fill: false }}
+    interactive={false}
+  />
+)}
+```
+
+- 境界線は `useArea()`（[機能6](06-data-loading.md)）が API から1回だけ取得します。ステップ3a までは矩形の座標を frontend にも書いていましたが、県境は複雑な形なので backend の値だけを正にしました。
+- `interactive={false}` で、枠のクリックを地図に通します。
+- react-leaflet の `GeoJSON` は `data` が変わっても描き直しませんが、境界線は1回しか取得しないので問題ありません。
 - `zoomSnap={0.5}`：ズームを 0.5 段階で合わせます。整数段階だとルートがぎりぎり収まらず、引きすぎた表示になったためです。
 - `attribution`：OSM のタイルを使うときは、帰属表示が必須です。
 
@@ -192,5 +210,7 @@ Playwright で実際にクリックして次を確認しました。
 - 地図をクリック → 出発地が移動し、次に置く地点が「到着地」に切り替わる。ルートが取り直される
 - 到着地をドラッグ → ルートが取り直される
 - 「全体を表示」→ 出発地・到着地が画面に収まる。ボタンを押しても地点は動かない
-- 対象エリアの外をクリック → 「到着地が対象エリアの外です」と表示され、ルートが消える。枠の中に戻すとルートが再表示される
+- 対象エリアの外をクリック → 「到着地が対象エリア（福岡県）の外です」と表示され、ルートが消える。枠の中に戻すとルートが再表示される
+- 県全体まで縮小し、到着地を北九州に置く → 約67km のルートが表示される
+- 海の上（玄界灘）をクリック → 「到着地の近くに車で通れる道路がありません（最寄りの交差点まで約5.0km）」と表示される
 - コンソールに JavaScript のエラーが出ない（エリア外を試したときの 400 応答は、ブラウザのネットワークログに出る）
