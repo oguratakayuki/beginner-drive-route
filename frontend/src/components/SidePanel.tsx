@@ -1,20 +1,112 @@
 /**
- * サイドパネル。ルートの概要・凡例・要注意ポイント一覧を表示する。
+ * サイドパネル。地点・α の選択、ルートの概要・凡例・要注意ポイント一覧を表示する。
  */
+import type { PickTarget } from '../App'
+import type { RouteData } from '../data'
 import { BASELINE_COLOR, CAUTION_COLOR, CAUTION_KIND_LABEL, RISK_LEVELS } from '../risk'
 import type { CautionCollection, RouteSummary } from '../types'
 
 type Props = {
-  summary: RouteSummary
-  baselineSummary: RouteSummary
-  cautions: CautionCollection
+  data: RouteData | null
+  loading: boolean
+  error: string | null
+  pickTarget: PickTarget
+  onPickTarget: (target: PickTarget) => void
+  alpha: number
+  onChangeAlpha: (alpha: number) => void
   showBaseline: boolean
   onToggleBaseline: (show: boolean) => void
   selectedCaution: number | null
   onSelectCaution: (index: number) => void
 }
 
+const PICK_LABEL: Record<PickTarget, string> = { origin: '出発地', destination: '到着地' }
+
 export function SidePanel({
+  data,
+  loading,
+  error,
+  pickTarget,
+  onPickTarget,
+  alpha,
+  onChangeAlpha,
+  showBaseline,
+  onToggleBaseline,
+  selectedCaution,
+  onSelectCaution,
+}: Props) {
+  return (
+    <aside className="side-panel">
+      <h1>初心者ドライバー練習ルート</h1>
+      <p className="subtitle">福岡市中央区（六本松〜天神・大濠）</p>
+
+      <section>
+        <h2>地点を選ぶ</h2>
+        <div className="pick-buttons" role="group" aria-label="地図のクリックで置く地点">
+          {(['origin', 'destination'] as const).map((target) => (
+            <button
+              key={target}
+              type="button"
+              className={target === pickTarget ? 'selected' : undefined}
+              aria-pressed={target === pickTarget}
+              onClick={() => onPickTarget(target)}
+            >
+              {PICK_LABEL[target]}
+            </button>
+          ))}
+        </div>
+        <p className="hint">
+          地図をクリックすると<strong>{PICK_LABEL[pickTarget]}</strong>
+          を置きます。置いた地点はドラッグでも動かせます（点線の枠の中）。
+        </p>
+
+        <label className="alpha">
+          <span>
+            リスク回避度 α = <strong>{alpha.toFixed(1)}</strong>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={5}
+            step={0.5}
+            value={alpha}
+            onChange={(e) => onChangeAlpha(Number(e.target.value))}
+          />
+          <span className="alpha-scale">
+            <span>距離を優先</span>
+            <span>安全を優先</span>
+          </span>
+        </label>
+      </section>
+
+      {/* aria-live：内容が変わったときにスクリーンリーダーが読み上げる */}
+      <p className="status" aria-live="polite">
+        {loading ? 'ルートを計算中…' : ''}
+      </p>
+      {error && <p className="error">{error}</p>}
+      {data && (
+        <RouteDetails
+          summary={data.route.metadata}
+          baselineSummary={data.baseline.metadata}
+          cautions={data.cautions}
+          showBaseline={showBaseline}
+          onToggleBaseline={onToggleBaseline}
+          selectedCaution={selectedCaution}
+          onSelectCaution={onSelectCaution}
+        />
+      )}
+
+      <footer>
+        地図・道路データ © OpenStreetMap contributors（ODbL）
+        <br />
+        リスク評価は道路種別・車線数による目安です。実際の運転では周囲の状況を優先してください。
+      </footer>
+    </aside>
+  )
+}
+
+/** ルートを取得できたときに表示する部分（概要・凡例・要注意ポイント） */
+function RouteDetails({
   summary,
   baselineSummary,
   cautions,
@@ -22,14 +114,19 @@ export function SidePanel({
   onToggleBaseline,
   selectedCaution,
   onSelectCaution,
-}: Props) {
+}: {
+  summary: RouteSummary
+  baselineSummary: RouteSummary
+  cautions: CautionCollection
+  showBaseline: boolean
+  onToggleBaseline: (show: boolean) => void
+  selectedCaution: number | null
+  onSelectCaution: (index: number) => void
+}) {
   const detour = summary.length_m / baselineSummary.length_m - 1
 
   return (
-    <aside className="side-panel">
-      <h1>初心者ドライバー練習ルート</h1>
-      <p className="subtitle">福岡市中央区・六本松 → 天神</p>
-
+    <>
       <section>
         <h2>ルートの概要</h2>
         <table className="summary">
@@ -114,13 +211,7 @@ export function SidePanel({
           ))}
         </ol>
       </section>
-
-      <footer>
-        地図・道路データ © OpenStreetMap contributors（ODbL）
-        <br />
-        リスク評価は道路種別・車線数による目安です。実際の運転では周囲の状況を優先してください。
-      </footer>
-    </aside>
+    </>
   )
 }
 

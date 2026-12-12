@@ -13,7 +13,7 @@ flowchart TD
     G2["リスク付きグラフ<br/>各エッジに risk, reasons"]
     R["Route<br/>通るエッジの列＋集計値"]
     C["Caution のリスト<br/>地点・種別・説明文"]
-    GJ[("GeoJSON ファイル<br/>route / baseline / cautions")]
+    GJ[("GeoJSON<br/>route / baseline / cautions")]
     TS["RouteData<br/>TypeScript の型付きオブジェクト"]
     UI["画面<br/>地図・サイドパネル"]
 
@@ -25,7 +25,7 @@ flowchart TD
     R -- "④ 要注意判定" --> C
     R -- "⑤ 変換・保存" --> GJ
     C -- "⑤" --> GJ
-    GJ -- "⑥ fetch（npm run data でコピー）" --> TS
+    GJ -- "⑥ API の応答（GET /api/route）" --> TS
     TS -- "⑦⑧ 描画" --> UI
 ```
 
@@ -199,11 +199,10 @@ FeatureCollection の直下には、ルート全体の集計値を `metadata` �
 ## ⑥ GeoJSON → TypeScript の型付きオブジェクト
 
 ```
-backend/data/output/*.geojson
-     │  npm run data（cp でコピー）
+backend：plan_to_geojson() → {"route": …, "baseline": …, "cautions": …}
+     │  HTTP（GET /api/route、JSON）
      ▼
-frontend/public/data/*.geojson
-     │  fetch → JSON.parse
+frontend：fetch → response.json()
      ▼
 RouteData = { route: RouteCollection, baseline: RouteCollection, cautions: CautionCollection }
 ```

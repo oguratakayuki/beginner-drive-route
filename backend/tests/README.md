@@ -13,6 +13,10 @@
 | `@pytest.fixture` を付けた関数 | `let(:graph) { ... }` | テスト関数の**引数名**と同じ名前の fixture が自動で呼ばれ、戻り値が渡される。テストごとに作り直される |
 | `@pytest.mark.parametrize(("a", "b"), [(1, 2), ...])` | 表を `each` で回して `it` を量産 | 入力と期待値の組を並べると、組ごとに別のテストとして実行される |
 | `tmp_path`（組み込みの fixture） | `Dir.mktmpdir` | テストごとの一時ディレクトリ。終わったら自動で片付く |
+| `with pytest.raises(E, match="…"):` | `expect { … }.to raise_error(E, /…/)` | ブロックの中でその例外が起き、メッセージに文字列が含まれること |
+| `conftest.py` | `spec_helper.rb` / `shared_context` | 同じディレクトリのテストで共有する fixture を置く。import せずに使える |
+| fixture の中の `yield` | `around` フック | `yield` の前が準備、後が片付け |
+| `TestClient(app)` | request spec | サーバーを起動せずに API を HTTP 経由で呼ぶ |
 
 ## このプロジェクトのテスト方針
 
@@ -29,5 +33,8 @@
 | `test_routing.py` | α による経路の変化、並行する道の選択、最寄りノード | 4 |
 | `test_caution.py` | 角度計算、大きな道路の判定、要注意ポイントの判定ルール、全体の流れ | 29 |
 | `test_export.py` | GeoJSON の構造・丸め・日本語の保存 | 3 |
+| `test_service.py` | 緯度経度の読み取り、ルート一式の作成、計算できない入力のエラー | 14 |
+| `test_api.py` | HTTP 経由での応答の形・既定値・400 / 422 | 7 |
+| `conftest.py` | 共有の fixture（対象エリア内の小さな十字路 `area_graph`） | — |
 
 ネットワーク通信を伴う `fetch.py`（OSM からの取得）は自動テストの対象外です。

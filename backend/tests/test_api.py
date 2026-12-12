@@ -1,0 +1,99 @@
+"""API（GET /api/route）のテスト。
+
+[このファイルが担保すること]
+- HTTP でリクエストしたときに、frontend が読める形の JSON が返ること
+- 入力の誤りが、ステータスコードと日本語のメッセージで返ること
+    400 … service が「ルートを作れない」と判断した入力（エリア外、形式の誤りなど）
+    422 … FastAPI が型ヒントの検証で弾いた入力（必須の引数がない、α が数値でない・範囲外）
+
+[テストの仕組み]
+TestClient は、実際にサーバーを起動せずに API を呼べる道具（RSpec の request spec に相当）。
+道路データは dependency_overrides で conftest.py の小さなグラフに差し替える。
+TestClient を `with` なしで使うと lifespan（起動時の処理）が動かないので、
+本物の道路データ（GraphML）の読み込みも行われない。
+"""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from saferoute.api import app, get_graph
+
+from conftest import EAST, SOUTH
+
+
+# 名前のない座標のタプルを、URL のクエリで使う '緯度,経度' の文字列にする。
+def latlon(point: tuple[float, float]) -> str:
+    return f"{point[0]},{point[1]}"
+
+
+@pytest.fixture
+def client(area_graph):
+    """道路グラフを area_graph に差し替えた TestClient。
+
+    yield の前が準備、後が片付け（RSpec の around フックに近い）。
+    差し替えを元に戻さないと、他のテストに影響するので、終わったら必ず消す。
+    """
+    # get_graph を呼ぶ代わりに、この無名関数の戻り値（area_graph）を使わせる。
+    app.dependency_overrides[get_graph] = lambda: area_graph
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def test_get_route_returns_three_geojson(client):
+    """正しい入力なら 200 で、route / baseline / cautions の3つの GeoJSON が返ること。
+
+    params に辞書を渡すと、?from=...&to=...&alpha=2 のクエリ文字列を作ってくれる。
+    """
+    response = client.get(
+        "/api/route", params={"from": latlon(SOUTH), "to": latlon(EAST), "alpha": 2}
+    )
+
+    assert response.status_code == 200
+    body = response.json()  # レスポンスの JSON を辞書にする（Ruby の JSON.parse(response.body)）
+    assert set(body) == {"route", "baseline", "cautions"}
+    assert body["route"]["type"] == "FeatureCollection"
+    assert body["route"]["metadata"]["alpha"] == 2
+    assert len(body["cautions"]["features"]) == 1
+
+
+def test_alpha_defaults_when_omitted(client):
+    """alpha を省略すると、既定値（DEFAULT_ALPHA = 2.0）が使われること。"""
+    response = client.get("/api/route", params={"from": latlon(SOUTH), "to": latlon(EAST)})
+
+    assert response.status_code == 200
+    assert response.json()["route"]["metadata"]["alpha"] == 2.0
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        ({"from": "33.600,130.385", "to": latlon(EAST)}, "出発地が対象エリアの外"),
+        ({"from": "abc", "to": latlon(EAST)}, "'緯度,経度' の形式"),
+    ],
+)
+def test_unroutable_input_returns_400(client, params, message):
+    """service が弾いた入力は 400 になり、理由が detail に日本語で入ること。
+
+    担保すること: frontend が detail をそのまま表示すれば、利用者に理由が伝わること。
+    """
+    response = client.get("/api/route", params=params)
+
+    assert response.status_code == 400
+    # `in` で「文字列に含まれるか」を確かめる（Ruby の include?）。
+    assert message in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"to": latlon(EAST)},  # from がない
+        {"from": latlon(SOUTH), "to": latlon(EAST), "alpha": "high"},  # α が数値でない
+        {"from": latlon(SOUTH), "to": latlon(EAST), "alpha": 11},  # α が上限を超える
+    ],
+)
+def test_invalid_query_returns_422(client, params):
+    """型ヒントの検証に通らない入力は、関数が呼ばれる前に 422 になること。
+
+    担保すること: Query(ge=0, le=MAX_ALPHA) などの検証のルールが実際に効いていること。
+    """
+    assert client.get("/api/route", params=params).status_code == 422

@@ -1,6 +1,6 @@
 # 機能一覧
 
-このアプリは、出発地と目的地を与えると、**初心者ドライバーにとって走りやすいルート**と、
+このアプリは、地図で出発地と到着地を選ぶと、**初心者ドライバーにとって走りやすいルート**と、
 ルート上の**要注意ポイント**（右折・合流など）を計算し、地図に表示します。
 
 ## 全体像
@@ -8,16 +8,22 @@
 ```mermaid
 flowchart LR
     subgraph backend["backend（Python）"]
-        F1[1. 道路グラフ取得] --> F2[2. リスクスコア] --> F3[3. ルート探索] --> F4[4. 要注意ポイント] --> F5[5. GeoJSON 出力]
+        F1[1. 道路グラフ取得] --> F2[2. リスクスコア]
+        F9[9. ルート API] --> F3[3. ルート探索] --> F4[4. 要注意ポイント] --> F5[5. GeoJSON 変換]
+        F2 -. "起動時に1回" .-> F9
     end
     subgraph frontend["frontend（React + TypeScript）"]
         F6[6. データ読み込み] --> F7[7. 地図表示]
         F6 --> F8[8. サイドパネル]
+        F7 -- "地点を置く・動かす" --> F6
+        F8 -- "α を変える" --> F6
     end
-    F5 -- "GeoJSON ファイル<br/>（npm run data でコピー）" --> F6
+    F6 -- "GET /api/route" --> F9
+    F5 -- "GeoJSON（JSON）" --> F6
 ```
 
-計算はすべて backend で済ませ、frontend は結果の GeoJSON を読んで表示するだけにしています。
+計算はすべて backend で行い、frontend は地点と α を API に送って、返ってきた GeoJSON を表示するだけにしています。
+道路グラフの取得とスコア付与（機能1・2）は、API サーバーの起動時に1回だけ行います。
 
 ## 機能の一覧
 
@@ -27,10 +33,11 @@ flowchart LR
 | 2 | [リスクスコア](features/02-scoring.md) | 道路区間ごとに 0〜1 のリスクと理由文を付ける。3つのリスク要因の重み付き和 | グラフ → `risk`, `reasons` 付きグラフ | `scoring/factors.py`, `scoring/score.py` |
 | 3 | [ルート探索](features/03-routing.md) | `距離 × (1 + α × リスク)` が最小の経路を探す。α=0 なら普通の最短経路 | グラフ＋出発地・目的地 → `Route` | `routing.py` |
 | 4 | [要注意ポイント](features/04-caution.md) | ルート上の交差点で曲がる角度を計算し、右折・合流・鋭角カーブ・複雑な交差点を判定する | グラフ＋`Route` → `Caution` のリスト | `caution.py`, `geo.py` |
-| 5 | [GeoJSON 出力](features/05-export.md) | ルート・最短経路・要注意ポイントを GeoJSON ファイルにする | `Route`, `Caution` → `*.geojson` | `export.py`, `scripts/run_route.py` |
-| 6 | [データ読み込み](features/06-data-loading.md) | GeoJSON を fetch し、読み込み中・失敗・成功の状態を管理する | `*.geojson` → `RouteData` | `data.ts`, `types.ts` |
-| 7 | [地図表示](features/07-map.md) | ルートをリスクで色分けし、最短経路・要注意ポイント・出発/到着を描く。クリックで理由をポップアップ表示 | `RouteData` → 地図 | `components/RouteMap.tsx`, `geo.ts`, `risk.ts` |
-| 8 | [サイドパネル](features/08-side-panel.md) | 最短経路との比較表・凡例・要注意ポイント一覧（クリックで地図移動）を表示する | `RouteData` → パネル | `components/SidePanel.tsx`, `App.tsx` |
+| 5 | [GeoJSON 出力](features/05-export.md) | ルート・最短経路・要注意ポイントを GeoJSON にする（API の応答、またはファイル） | `Route`, `Caution` → GeoJSON | `export.py`, `scripts/run_route.py` |
+| 6 | [データ読み込み](features/06-data-loading.md) | 地点・α が変わるたびに API からルートを取り直す。古いリクエストは中止する | 地点・α → `RouteState` | `data.ts`, `types.ts` |
+| 7 | [地図表示](features/07-map.md) | ルートをリスクで色分けし、最短経路・要注意ポイント・出発/到着を描く。クリックで地点を置き、ドラッグで動かす。「全体を表示」ボタン | `RouteData` → 地図 | `components/RouteMap.tsx`, `geo.ts`, `risk.ts` |
+| 8 | [サイドパネル](features/08-side-panel.md) | 地点の選択・α のスライダー・最短経路との比較表・凡例・要注意ポイント一覧（クリックで地図移動） | `RouteState` → パネル | `components/SidePanel.tsx`, `App.tsx` |
+| 9 | [ルート API](features/09-api.md) | `GET /api/route` で地点と α を受け取り、機能3〜5をその場で実行して返す。入力の誤りは日本語の理由付きで 400 | 地点・α → GeoJSON 3つ | `api.py`, `service.py` |
 
 backend のファイルは `backend/src/saferoute/`、frontend のファイルは `frontend/src/` の下にあります。
 
@@ -40,7 +47,7 @@ backend のファイルは `backend/src/saferoute/`、frontend のファイル�
 |---|---|
 | `inspect_graph.py` | 道路属性の欠損率・値の分布を確認する（スコアの設計前に使用） |
 | `compare_alpha.py` | α を変えたときの距離・リスクの変化を表で比較する |
-| `run_route.py` | 出発地・目的地・α を指定して GeoJSON を出力する（機能1〜5をまとめて実行） |
+| `run_route.py` | 出発地・目的地・α を指定して GeoJSON ファイルを出力する（API と同じ `service.py` を使う。geojson.io での確認用） |
 
 ## 実行例（六本松駅付近 → 天神駅付近、α=2）
 
@@ -55,6 +62,6 @@ backend のファイルは `backend/src/saferoute/`、frontend のファイル�
 
 | 対象 | 方法 |
 |---|---|
-| backend | pytest 65件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造）と ruff |
+| backend | pytest 86件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、入力チェック、API）と ruff |
 | frontend | TypeScript（strict）による型チェック、oxlint |
-| 画面の動作 | Playwright で実際にクリックして確認（ポップアップ、一覧クリックでの地図移動、最短経路の切替） |
+| 画面の動作 | Playwright で実際にクリックして確認（ポップアップ、一覧クリックでの地図移動、最短経路の切替、地点の選択・ドラッグ、α、エリア外のエラー表示） |

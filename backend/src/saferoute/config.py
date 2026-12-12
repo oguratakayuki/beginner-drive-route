@@ -43,6 +43,11 @@ class BoundingBox:
         # (a, b, c, d) は「タプル」＝変更できない配列（Ruby の配列を freeze したもの）。
         return (self.west, self.south, self.east, self.north)
 
+    def contains(self, lat: float, lon: float) -> bool:
+        """緯度経度が範囲内にあるか（境界上も含む）。"""
+        # a <= x <= b は Python の連鎖比較（Ruby の x.between?(a, b)）。
+        return self.south <= lat <= self.north and self.west <= lon <= self.east
+
 
 # 福岡市中央区：六本松〜大濠公園〜天神をカバーする範囲。
 # 交差点が範囲外で途切れないよう、少し余白を持たせている。

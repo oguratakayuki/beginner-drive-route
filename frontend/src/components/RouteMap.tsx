@@ -1,69 +1,101 @@
 /**
- * 地図。ルート（リスクで色分け）・最短経路・要注意ポイントを描画する。
- * 状態は持たず、App から受け取った props をそのまま描画する。
+ * 地図。ルート（リスクで色分け）・最短経路・要注意ポイントと、出発地・到着地を描画する。
+ * 状態は持たず、App から受け取った props を描画し、操作（クリック・ドラッグ）を App に伝える。
  */
-import type { Position } from 'geojson'
-import { useEffect } from 'react'
+import L, { type LatLngBoundsExpression, type PathOptions } from 'leaflet'
+import { useEffect, useRef } from 'react'
 import {
   CircleMarker,
   MapContainer,
+  Marker,
   Polyline,
   Popup,
+  Rectangle,
   TileLayer,
-  Tooltip,
   useMap,
+  useMapEvents,
 } from 'react-leaflet'
-import { routeBounds, toLatLng } from '../geo'
+import type { RouteData } from '../data'
+import { boundsOf, type LatLng, roundLatLng, TARGET_AREA, toLatLng } from '../geo'
 import { BASELINE_COLOR, CAUTION_COLOR, CAUTION_KIND_LABEL, riskLevel } from '../risk'
-import type { Caution, CautionCollection, RouteCollection, RouteSegment } from '../types'
+import type { Caution, RouteSegment } from '../types'
 
 type Props = {
-  route: RouteCollection
-  baseline: RouteCollection
-  cautions: CautionCollection
+  data: RouteData | null
+  origin: LatLng
+  destination: LatLng
+  onMoveOrigin: (point: LatLng) => void
+  onMoveDestination: (point: LatLng) => void
+  onClickMap: (point: LatLng) => void
   showBaseline: boolean
-  selectedCaution: number | null // cautions.features の添字
+  selectedCaution: number | null // data.cautions.features の添字
   onSelectCaution: (index: number) => void
 }
 
+// 線やマーカーをクリックしたときに、地図そのもののクリック（地点を置く操作）まで
+// 伝わらないようにする。これがないと、区間の説明を見ようとしただけで出発地が動いてしまう。
+const NO_BUBBLE: PathOptions = { bubblingMouseEvents: false }
+
+// 対象エリアの枠の色（地図のタイルに埋もれないよう、濃いめの色にする）
+const AREA_COLOR = '#1f4e79'
+
+// 全体を表示するときの余白。右上の「全体を表示」ボタンに地点が隠れないよう、上を広めにとる
+const FIT_OPTIONS: L.FitBoundsOptions = { paddingTopLeft: [40, 64], paddingBottomRight: [40, 40] }
+
 export function RouteMap({
-  route,
-  baseline,
-  cautions,
+  data,
+  origin,
+  destination,
+  onMoveOrigin,
+  onMoveDestination,
+  onClickMap,
   showBaseline,
   selectedCaution,
   onSelectCaution,
 }: Props) {
+  // 「全体を表示」の範囲：ルート・最短経路・出発地・到着地がすべて収まるようにする
+  const routePoints = data
+    ? [data.route, data.baseline].flatMap((r) =>
+        r.features.flatMap((f) => f.geometry.coordinates.map(toLatLng)),
+      )
+    : []
+  const bounds = boundsOf([origin, destination, ...routePoints])
+
   return (
     // zoomSnap=0.5：縮尺を 0.5 段階で合わせ、ルートが画面にちょうど収まるようにする
-    <MapContainer
-      bounds={routeBounds(route, baseline)}
-      boundsOptions={{ padding: [40, 40] }}
-      zoomSnap={0.5}
-    >
+    <MapContainer bounds={TARGET_AREA} zoomSnap={0.5}>
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
 
-      {/* 下に描いたものほど上に重なるので、最短経路 → ルート → 要注意ポイントの順 */}
-      {showBaseline &&
-        baseline.features.map((segment, i) => (
+      {/* 対象エリアの枠。interactive=false でクリックを地図に通す（枠の中をクリックして地点を置ける） */}
+      <Rectangle
+        bounds={TARGET_AREA}
+        pathOptions={{ color: AREA_COLOR, weight: 2.5, dashArray: '10 6', fill: false, interactive: false }}
+      />
+
+      {/* 下に描いたものほど上に重なるので、最短経路 → ルート → 要注意ポイント → 地点の順 */}
+      {data && showBaseline &&
+        data.baseline.features.map((segment, i) => (
           <Polyline
             key={`baseline-${i}`}
             positions={segment.geometry.coordinates.map(toLatLng)}
-            pathOptions={{ color: BASELINE_COLOR, weight: 5, opacity: 0.85, dashArray: '8 8' }}
+            pathOptions={{
+              ...NO_BUBBLE,
+              color: BASELINE_COLOR,
+              weight: 5,
+              opacity: 0.85,
+              dashArray: '8 8',
+            }}
           />
         ))}
 
-      {route.features.map((segment, i) => (
+      {data?.route.features.map((segment, i) => (
         <RouteSegmentLine key={`route-${i}`} segment={segment} />
       ))}
 
-      <EndpointMarker position={route.features[0].geometry.coordinates[0]} label="出発" />
-      <EndpointMarker position={route.features.at(-1)!.geometry.coordinates.at(-1)!} label="到着" />
-
-      {cautions.features.map((caution, i) => (
+      {data?.cautions.features.map((caution, i) => (
         <CautionMarker
           key={`caution-${i}`}
           caution={caution}
@@ -72,7 +104,14 @@ export function RouteMap({
         />
       ))}
 
-      <FlyToCaution caution={selectedCaution === null ? null : cautions.features[selectedCaution]} />
+      <EndpointMarker position={origin} icon={ORIGIN_ICON} onMove={onMoveOrigin} />
+      <EndpointMarker position={destination} icon={DESTINATION_ICON} onMove={onMoveDestination} />
+
+      <ClickToPlace onClick={onClickMap} />
+      <FitBoundsControl bounds={bounds} fitOnFirstRoute={data !== null} />
+      <FlyToCaution
+        caution={data && selectedCaution !== null ? data.cautions.features[selectedCaution] : null}
+      />
     </MapContainer>
   )
 }
@@ -82,7 +121,7 @@ function RouteSegmentLine({ segment }: { segment: RouteSegment }) {
   return (
     <Polyline
       positions={segment.geometry.coordinates.map(toLatLng)}
-      pathOptions={{ color: riskLevel(risk).color, weight: 6, opacity: 0.9 }}
+      pathOptions={{ ...NO_BUBBLE, color: riskLevel(risk).color, weight: 6, opacity: 0.9 }}
     >
       {/* <Popup> の中身は React が描画するので、道路名などの文字列は自動でエスケープされる */}
       <Popup>
@@ -114,7 +153,13 @@ function CautionMarker({
     <CircleMarker
       center={toLatLng(caution.geometry.coordinates)}
       radius={selected ? 12 : 8}
-      pathOptions={{ color: '#ffffff', weight: 2, fillColor: CAUTION_COLOR, fillOpacity: 1 }}
+      pathOptions={{
+        ...NO_BUBBLE,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: CAUTION_COLOR,
+        fillOpacity: 1,
+      }}
       eventHandlers={{ click: onClick }}
     >
       <Popup>
@@ -129,18 +174,90 @@ function CautionMarker({
   )
 }
 
-/** 出発地・到着地。ラベルを常に表示する */
-function EndpointMarker({ position, label }: { position: Position; label: string }) {
+/**
+ * 出発地・到着地のアイコン。
+ * Leaflet 標準のピン画像は Vite のビルドで画像のパスが崩れやすいので、HTML と CSS で描く（divIcon）。
+ * html に入れるのは固定の文字列だけ（利用者の入力は入れない）なので、エスケープは不要。
+ */
+function endpointIcon(label: string, className: string): L.DivIcon {
+  return L.divIcon({
+    className: `endpoint-icon ${className}`,
+    html: `<span>${label}</span>`,
+    iconSize: [44, 26],
+    iconAnchor: [22, 26], // アイコンの下端中央が地点を指す
+  })
+}
+const ORIGIN_ICON = endpointIcon('出発', 'origin')
+const DESTINATION_ICON = endpointIcon('到着', 'destination')
+
+/** ドラッグで動かせる地点のマーカー。離したときに新しい位置を App に伝える */
+function EndpointMarker({
+  position,
+  icon,
+  onMove,
+}: {
+  position: LatLng
+  icon: L.DivIcon
+  onMove: (point: LatLng) => void
+}) {
   return (
-    <CircleMarker
-      center={toLatLng(position)}
-      radius={7}
-      pathOptions={{ color: '#222222', weight: 3, fillColor: '#ffffff', fillOpacity: 1 }}
-    >
-      <Tooltip permanent direction="top" offset={[0, -8]}>
-        {label}
-      </Tooltip>
-    </CircleMarker>
+    <Marker
+      position={position}
+      icon={icon}
+      draggable
+      eventHandlers={{
+        dragend: (event) => {
+          const { lat, lng } = (event.target as L.Marker).getLatLng()
+          onMove(roundLatLng([lat, lng]))
+        },
+      }}
+    />
+  )
+}
+
+/** 地図のクリックを受け取る（描画するものは無い） */
+function ClickToPlace({ onClick }: { onClick: (point: LatLng) => void }) {
+  useMapEvents({
+    click: (event) => onClick(roundLatLng([event.latlng.lat, event.latlng.lng])),
+  })
+  return null
+}
+
+/**
+ * 地図の右上に「全体を表示」ボタンを置く。最初にルートが届いたときも、自動で全体を表示する。
+ * （地点を動かすたびに縮尺が変わると操作しにくいので、自動で合わせるのは最初の1回だけ）
+ */
+function FitBoundsControl({
+  bounds,
+  fitOnFirstRoute,
+}: {
+  bounds: LatLngBoundsExpression
+  fitOnFirstRoute: boolean
+}) {
+  const map = useMap()
+  const fitted = useRef(false)
+  const container = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (fitOnFirstRoute && !fitted.current) {
+      map.fitBounds(bounds, FIT_OPTIONS)
+      fitted.current = true
+    }
+  }, [map, bounds, fitOnFirstRoute])
+
+  // ボタンのクリックが地図まで伝わると、ボタンの下に地点が置かれてしまうので止める
+  useEffect(() => {
+    if (container.current) L.DomEvent.disableClickPropagation(container.current)
+  }, [])
+
+  return (
+    <div className="leaflet-top leaflet-right">
+      <div ref={container} className="leaflet-control leaflet-bar">
+        <button type="button" className="fit-button" onClick={() => map.fitBounds(bounds, FIT_OPTIONS)}>
+          全体を表示
+        </button>
+      </div>
+    </div>
   )
 }
 

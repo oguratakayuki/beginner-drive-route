@@ -1,0 +1,89 @@
+"""ルートを返す Web API（FastAPI）。
+
+起動（backend ディレクトリで）:
+  uv run uvicorn saferoute.api:app --reload --port 8000
+
+  saferoute.api:app は「saferoute/api.py の中の app という変数」の意味。
+  --reload はファイルを保存するたびに自動で再起動する（開発用）。
+
+エンドポイント:
+  GET /api/route?from=33.5806,130.3776&to=33.5916,130.3988&alpha=2
+  GET /docs … FastAPI が型ヒントから自動生成する API の説明ページ（ブラウザで試せる）
+
+[FastAPI の考え方（Ruby との対比）]
+- `@app.get("/api/route")` を付けた関数が、そのパスの処理になる（Sinatra の get "/api/route" do）。
+- 関数の引数に型ヒントを書くと、クエリ文字列をその型に変換・検証してから渡してくれる。
+  検証に失敗すると、関数は呼ばれずに 422 エラーが自動で返る。
+- `Depends(関数)` は「この引数の値は、その関数を呼んで用意する」という指定（依存性の注入）。
+  テストでは差し替えられるので、本物の道路データなしで API を確かめられる。
+"""
+
+# contextlib.asynccontextmanager は「前処理 → yield → 後処理」の形の関数を作るデコレータ。
+# Ruby で言えば、ブロックを yield する前後に処理を書くメソッドに近い。
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+# Annotated[型, 追加情報] は、型ヒントに FastAPI 向けの情報（Query の検証など）を添える書き方。
+from typing import Annotated
+
+import networkx as nx
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+
+from saferoute.export import GeoJSON
+from saferoute.fetch import load_graph
+from saferoute.routing import DEFAULT_ALPHA
+from saferoute.scoring import score_graph
+from saferoute.service import (
+    MAX_ALPHA,
+    RouteRequestError,
+    parse_latlon,
+    plan_route,
+    plan_to_geojson,
+)
+
+
+# lifespan：サーバーの起動時と終了時に1回だけ実行する処理。
+# 道路グラフの読み込みとスコア付与は数秒かかるので、リクエストごとではなく起動時に1回だけ行い、
+# app.state（アプリ全体で共有する入れ物）に置いておく。
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    app.state.graph = score_graph(load_graph())
+    yield  # ここでサーバーが動き続ける。yield の後に書いた処理は終了時に実行される
+
+
+app = FastAPI(title="初心者ドライバー向け練習ルート API", lifespan=lifespan)
+
+
+def get_graph(request: Request) -> nx.MultiDiGraph:
+    """起動時に読み込んだ道路グラフを返す（Depends で各エンドポイントに渡す）。
+
+    テストでは app.dependency_overrides[get_graph] で小さなグラフに差し替える。
+    """
+    return request.app.state.graph
+
+
+@app.get("/api/route")
+def get_route(
+    # 型ヒントの中に検証のルールを書く。
+    # alias="from"：URL では ?from=... だが、from は Python の予約語なので引数名は origin にする。
+    origin: Annotated[str, Query(alias="from", description="出発地 '緯度,経度'")],
+    destination: Annotated[str, Query(alias="to", description="到着地 '緯度,経度'")],
+    graph: Annotated[nx.MultiDiGraph, Depends(get_graph)],
+    # ge / le は「以上 / 以下」。範囲外なら関数が呼ばれる前に 422 エラーが返る。
+    alpha: Annotated[
+        float, Query(ge=0, le=MAX_ALPHA, description="リスク回避度 α")
+    ] = DEFAULT_ALPHA,
+) -> dict[str, GeoJSON]:
+    """ルート・比較用の最短経路・要注意ポイントを、GeoJSON 3つにまとめて返す。
+
+    `def`（async なし）で書いているので、FastAPI は別スレッドで実行する。
+    経路探索は CPU を使う同期処理なので、この方がサーバー全体を止めずに済む。
+    グラフは読むだけで書き換えないので、複数のリクエストから同時に使っても安全。
+    """
+    try:
+        plan = plan_route(graph, parse_latlon(origin), parse_latlon(destination), alpha)
+    except RouteRequestError as error:
+        # 入力が原因のエラーは 400 にし、日本語のメッセージを {"detail": "..."} として返す。
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    # 辞書を返すと、FastAPI が JSON に変換してレスポンスにする（Rails の render json: に相当）。
+    return plan_to_geojson(graph, plan)

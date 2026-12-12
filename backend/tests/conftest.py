@@ -1,0 +1,54 @@
+"""複数のテストファイルで共有する fixture。
+
+conftest.py は pytest が自動で読み込む特別なファイル。ここで定義した fixture は、
+同じディレクトリのどのテストからも import せずに使える
+（RSpec の spec_helper / shared_context に近い）。
+fixture ではない定数（座標）は、parametrize の表で使うために `from conftest import ...` で読み込む。
+"""
+
+import networkx as nx
+import pytest
+
+from saferoute.scoring import score_graph
+
+# 地点の座標（緯度, 経度）。対象エリア（config.TARGET_AREA）の中に置いている。
+# service と API は「エリアの外」を弾くので、テスト用のグラフもエリアの中でなければならない。
+SOUTH = (33.584, 130.385)  # ノード1
+CENTER = (33.585, 130.385)  # ノード2（十字路）
+EAST = (33.585, 130.386)  # ノード3
+NORTH = (33.586, 130.385)  # ノード4
+WEST = (33.585, 130.384)  # ノード5
+ISOLATED = (33.590, 130.390)  # ノード6（出ていく一方通行しかない）
+
+
+@pytest.fixture
+def area_graph() -> nx.MultiDiGraph:
+    """対象エリア内の小さな十字路。score_graph まで済ませた、実データと同じ状態のグラフ。
+
+              4
+              │
+        5 ── 2 ── 3     2-3, 2-5 は primary（大きな道路）、1-2, 2-4 は生活道路
+              │
+              1
+                        6 ─▶ 3   6 からは出られるが、6 へは入れない（一方通行）
+
+    1 → 3 のルートは「生活道路を北上し、2 で primary へ右折」になり、要注意ポイントが1つ出る。
+    6 は「到着できない地点」を作るためのノード。
+    """
+    g = nx.MultiDiGraph()
+    coords = {1: SOUTH, 2: CENTER, 3: EAST, 4: NORTH, 5: WEST, 6: ISOLATED}
+    # .items() で (ノード番号, (緯度, 経度)) の組を順に取り出す（Ruby の each_pair）。
+    for n, (lat, lon) in coords.items():
+        g.add_node(n, y=lat, x=lon, street_count=4 if n == 2 else 1)
+    for a, b, hw in [
+        (1, 2, "residential"),
+        (2, 4, "residential"),
+        (2, 3, "primary"),
+        (2, 5, "primary"),
+    ]:
+        # 対面通行なので往復2本（OSMnx のグラフと同じ表現）。
+        g.add_edge(a, b, highway=hw, length=100.0, oneway=False)
+        g.add_edge(b, a, highway=hw, length=100.0, oneway=False)
+    g.add_edge(6, 3, highway="residential", length=500.0, oneway=True)
+    # 本番と同じく、タグから risk と reasons を計算して書き込む。
+    return score_graph(g)

@@ -3,8 +3,8 @@
 | 項目 | 内容 |
 |---|---|
 | ファイル | [`components/SidePanel.tsx`](../../frontend/src/components/SidePanel.tsx), [`App.tsx`](../../frontend/src/App.tsx), [`index.css`](../../frontend/src/index.css) |
-| 入力 | ルートと最短経路の集計値、要注意ポイント、表示切替・選択中の地点 |
-| 出力 | 比較表・表示切替・凡例・要注意ポイント一覧 |
+| 入力 | `RouteState`（ルート・取得中か・エラー）、次に置く地点、α、表示切替・選択中の地点 |
+| 出力 | 地点の選択・α のスライダー・比較表・表示切替・凡例・要注意ポイント一覧 |
 | 主なライブラリ | React |
 
 ## 目的
@@ -16,7 +16,14 @@
 ```
 ┌─────────────────────────────┐
 │ 初心者ドライバー練習ルート      │
-│ 福岡市中央区・六本松 → 天神     │
+│ 福岡市中央区（六本松〜天神・大濠）│
+├─────────────────────────────┤
+│ 地点を選ぶ                     │
+│  [ 出発地 ] [■到着地■]         │  ← 地図のクリックで置く方
+│  リスク回避度 α = 2.0          │
+│  距離を優先 ──●── 安全を優先    │  ← 0〜5、0.5 刻み
+├─────────────────────────────┤
+│ （計算中… / エラーの理由）       │
 ├─────────────────────────────┤
 │ ルートの概要                   │
 │            このルート  最短経路 │
@@ -39,39 +46,41 @@
 ## 状態の持ち方（App.tsx）
 
 ```tsx
-function RouteView({ data }: { data: RouteData }) {
+export default function App() {
+  const [origin, setOrigin] = useState<LatLng>(DEFAULT_ORIGIN)
+  const [destination, setDestination] = useState<LatLng>(DEFAULT_DESTINATION)
+  const [alpha, setAlpha] = useState(DEFAULT_ALPHA)
+  const [pickTarget, setPickTarget] = useState<PickTarget>('origin')
   const [showBaseline, setShowBaseline] = useState(true)
-  const [selectedCaution, setSelectedCaution] = useState<number | null>(null)
+  const [selected, setSelected] = useState<{ data: RouteData; index: number } | null>(null)
 
-  return (
-    <div className="layout">
-      <main className="map-area">
-        <RouteMap ... showBaseline={showBaseline}
-                      selectedCaution={selectedCaution}
-                      onSelectCaution={setSelectedCaution} />
-      </main>
-      <SidePanel ... showBaseline={showBaseline}
-                     onToggleBaseline={setShowBaseline}
-                     selectedCaution={selectedCaution}
-                     onSelectCaution={setSelectedCaution} />
-    </div>
-  )
+  const { data, loading, error } = useRoute({ origin, destination, alpha })
+  const selectedCaution = data && selected?.data === data ? selected.index : null
+  ...
 }
 ```
 
+| 状態 | 使う場所 |
+|---|---|
+| `origin`, `destination` | 地図（マーカー）、API のリクエスト |
+| `alpha` | パネル（スライダー）、API のリクエスト |
+| `pickTarget` | パネル（どちらのボタンが押されているか）、地図のクリックでどちらを置くか |
+| `showBaseline` | パネル（チェックボックス）、地図（最短経路を描くか） |
+| `selected` | パネル（一覧の強調）、地図（丸を大きくする・移動する） |
+
 **状態を共通の親に置く（状態のリフトアップ）**
-「どの地点を選んでいるか」は、地図（丸を大きくする・移動する）と一覧（強調表示）の**両方**が使います。
-そこで状態を共通の親の `RouteView` に置き、両方に props で渡しています。
+どの状態も、地図とパネルの**両方**が使います。そこで共通の親の `App` に置き、両方に props で渡しています。
 
 ```
-          RouteView（状態を持つ）
+          App（状態を持つ・API から取得する）
           ├── 値と更新関数を渡す ──▶ RouteMap
           └── 値と更新関数を渡す ──▶ SidePanel
 ```
 
-- データは**親から子への一方向**に流れます。子は「選ばれた」ことを `onSelectCaution(i)` で親に伝えるだけです。
+- データは**親から子への一方向**に流れます。子は操作があったことを `onSelectCaution(i)` や `onChangeAlpha(a)` で親に伝えるだけです。
 - 地図の丸をクリックしても、一覧の項目をクリックしても、同じ `onSelectCaution` が呼ばれるので、動きが揃います。
-- 選択は配列の**添字**（`number`）で持ち、未選択は `null` です。
+- **選択中の要注意ポイントは「どのルートの何番目か」で持ちます。** ルートを取り直すと番号の意味が変わる（3番目が別の交差点になる）ので、
+  今のルートと違うルートでの選択は、無効（`null`）として扱います。effect で選択を消す方法もありますが、描画のたびに計算するほうが単純です。
 
 ## 主要なコード
 
@@ -158,8 +167,11 @@ const detour = summary.length_m / baselineSummary.length_m - 1   // 3299 / 2910 
 Playwright で実際にクリックして次を確認しました。
 - 一覧の項目をクリック → その項目が選択状態になり、地図がズーム18で移動する
 - 最短経路のチェックを外す → 灰色の線が 43本 → 0本、付け直すと 43本に戻る
+- α のスライダーを 0 にする → 距離の増加が「+0%」になる（ルートが最短経路と一致する）
+- 地図をクリックして出発地を置く → 「到着地」のボタンが押された状態に切り替わる
+- エリア外を選ぶ → 赤い枠で理由が表示され、比較表と一覧が消える
 
 ## 既知の改善点
 
-- 拡大した後に、ルート全体の表示へ戻すボタンがない（手動でズームアウトが必要）
-- 出発地・目的地は固定（変えるには backend で `run_route.py` を再実行する）
+- 住所や駅名で地点を探す機能はない（地図のクリックとドラッグだけ）
+- α を動かすたびに API を呼ぶ（1回約55ms なので、今は問題になっていない）

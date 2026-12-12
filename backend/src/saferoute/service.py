@@ -1,0 +1,111 @@
+"""出発地・到着地の緯度経度から、画面に返すルート一式を作る。
+
+API（api.py）とコマンド（scripts/run_route.py）の両方から使う「処理の流れ」をここにまとめる。
+個々の計算（経路探索・要注意ポイント・GeoJSON 変換）は各モジュールに任せ、
+このファイルでは「入力のチェック」と「呼び出す順番」だけを担当する。
+
+    緯度経度 ─▶ 入力チェック ─▶ 最寄りの交差点 ─▶ ルート探索（α と α=0）
+            ─▶ 要注意ポイント ─▶ GeoJSON 3種類
+"""
+
+from dataclasses import dataclass
+
+import networkx as nx
+
+from saferoute.caution import Caution, find_cautions
+from saferoute.config import TARGET_AREA, BoundingBox
+from saferoute.export import GeoJSON, cautions_to_geojson, route_to_geojson
+from saferoute.routing import Route, find_route, nearest_node
+
+# (緯度, 経度) のタプルに LatLon という別名を付ける（型エイリアス）。
+LatLon = tuple[float, float]
+
+# α の上限。設計書の分析で、α が 3.64 を超えるとルートが変わらなくなったので、余裕を持たせて 10。
+MAX_ALPHA = 10.0
+
+
+# 利用者の入力が原因で計算できないときの例外。
+# `class X(ValueError)` は ValueError を継承する（Ruby の class X < ArgumentError に近い）。
+# API はこの例外を 400 エラー（リクエストの誤り）に変換し、メッセージをそのまま画面に返す。
+class RouteRequestError(ValueError):
+    """入力（地点・α）が原因でルートを作れないことを表す。メッセージは利用者向けの日本語。"""
+
+
+@dataclass(frozen=True)
+class RoutePlan:
+    """1回のリクエストで作るもの一式。"""
+
+    route: Route  # リスクを考慮したルート
+    baseline: Route  # 比較用の最短経路（α=0）
+    cautions: list[Caution]  # ルート上の要注意ポイント
+
+
+def parse_latlon(text: str) -> LatLon:
+    """'33.5806,130.3776' のような文字列を (緯度, 経度) の数値にする。
+
+    形式が違うときは RouteRequestError にする（API で 400 エラーとして返すため）。
+    """
+    # text.split(",") は Ruby と同じ文字列の分割。要素数が2でなければ形式の誤り。
+    parts = text.split(",")
+    if len(parts) != 2:
+        raise RouteRequestError(f"'緯度,経度' の形式で指定してください: {text}")
+    try:
+        # float() は数値に変換できない文字列だと ValueError を投げる
+        # （Ruby の Float("abc") と同じ）。
+        # (float(p) for p in parts) で各部分を数値にし、左辺の2変数に分解して代入する。
+        lat, lon = (float(p) for p in parts)
+    except ValueError:
+        # `from None` は「元の例外（ValueError）を表示しない」指定。
+        # 利用者向けのメッセージだけを残し、内部の詳細を出さない。
+        raise RouteRequestError(f"緯度・経度は数値で指定してください: {text}") from None
+    return lat, lon
+
+
+def plan_route(
+    graph: nx.MultiDiGraph,
+    origin: LatLon,
+    destination: LatLon,
+    alpha: float,
+    area: BoundingBox = TARGET_AREA,
+) -> RoutePlan:
+    """出発地 → 到着地のルート・比較用の最短経路・要注意ポイントを作る。
+
+    次の場合は RouteRequestError を投げる（どれも利用者の入力が原因）:
+      - α が 0〜MAX_ALPHA の範囲外
+      - 地点が対象エリアの外（道路データがないので、近くの交差点も正しく選べない）
+      - 2地点の最寄りの交差点が同じ（ルートの長さが 0 になる）
+      - 2地点がつながっていない（一方通行の関係で行き止まりになるなど）
+    """
+    if not 0 <= alpha <= MAX_ALPHA:
+        raise RouteRequestError(f"α は 0〜{MAX_ALPHA:g} の範囲で指定してください: {alpha}")
+    # 辞書の .items() と同じように、(ラベル, 値) の組を順に調べる。
+    for label, (lat, lon) in [("出発地", origin), ("到着地", destination)]:
+        if not area.contains(lat, lon):
+            raise RouteRequestError(f"{label}が対象エリアの外です: {lat}, {lon}")
+
+    # *origin で (緯度, 経度) を2つの引数に展開して渡す（Ruby の splat と同じ）。
+    origin_node = nearest_node(graph, *origin)
+    destination_node = nearest_node(graph, *destination)
+    if origin_node == destination_node:
+        raise RouteRequestError("出発地と到着地が近すぎます（同じ交差点になります）")
+
+    try:
+        route = find_route(graph, origin_node, destination_node, alpha)
+        baseline = find_route(graph, origin_node, destination_node, alpha=0)
+    except nx.NetworkXNoPath:
+        # NetworkX は経路がないとき NetworkXNoPath を投げる。利用者向けの例外に置き換える。
+        raise RouteRequestError("出発地から到着地へ車で行けるルートが見つかりません") from None
+
+    return RoutePlan(route=route, baseline=baseline, cautions=find_cautions(graph, route))
+
+
+def plan_to_geojson(graph: nx.MultiDiGraph, plan: RoutePlan) -> dict[str, GeoJSON]:
+    """RoutePlan を、frontend が読む3つの GeoJSON にする。
+
+    形はステップ1・2で出力していたファイル（route / baseline / cautions.geojson）と同じ。
+    """
+    return {
+        "route": route_to_geojson(graph, plan.route),
+        "baseline": route_to_geojson(graph, plan.baseline),
+        "cautions": cautions_to_geojson(plan.cautions),
+    }

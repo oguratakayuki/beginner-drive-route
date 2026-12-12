@@ -207,3 +207,96 @@ body,
 .message-screen {
   padding: 24px;
 }
+
+/* --- 地点・α の選択（ステップ3a） --- */
+.pick-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.pick-buttons button {
+  flex: 1;
+  padding: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pick-buttons button.selected {
+  border-color: #222;
+  background: #222;
+  color: #fff;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 8px 0 12px;
+}
+
+.alpha {
+  display: grid;
+  gap: 4px;
+}
+
+.alpha input {
+  width: 100%;
+}
+
+.alpha-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.status {
+  min-height: 1.2em;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.error {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fdecea;
+  color: #8a1c12;
+}
+
+/* 出発地・到着地のマーカー（divIcon）。下端中央が地点を指す吹き出しの形 */
+.endpoint-icon span {
+  display: block;
+  padding: 3px 0;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: bold;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  cursor: grab;
+}
+
+.endpoint-icon.origin span {
+  background: #2166ac;
+}
+
+.endpoint-icon.destination span {
+  background: #222;
+}
+
+.fit-button {
+  padding: 4px 10px;
+  border: none;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.fit-button:hover {
+  background: #f4f4f4;
+}

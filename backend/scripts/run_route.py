@@ -14,24 +14,15 @@
 # argparse はコマンドライン引数を解析する標準ライブラリ（Ruby の OptionParser）。
 import argparse
 
-from saferoute.caution import find_cautions
 from saferoute.config import OUTPUT_DIR
-from saferoute.export import GeoJSON, cautions_to_geojson, route_to_geojson, save_geojson
+from saferoute.export import GeoJSON, save_geojson
 from saferoute.fetch import load_graph
-from saferoute.routing import DEFAULT_ALPHA, find_route, nearest_node
+from saferoute.routing import DEFAULT_ALPHA
 from saferoute.scoring import score_graph
+from saferoute.service import parse_latlon, plan_route, plan_to_geojson
 
 DEFAULT_ORIGIN = "33.5806,130.3776"  # 六本松駅付近
 DEFAULT_DESTINATION = "33.5916,130.3988"  # 天神駅付近
-
-
-def parse_latlon(text: str) -> tuple[float, float]:
-    """'33.5806,130.3776' のような文字列を (緯度, 経度) の数値にする。"""
-    # text.split(",") は Ruby と同じく文字列の分割。
-    # (float(part) for part in ...) で各部分を数値にし、左辺の2変数に分解して代入する。
-    # Ruby の lat, lon = text.split(",").map(&:to_f) と同じ。
-    lat, lon = (float(part) for part in text.split(","))
-    return lat, lon
 
 
 def risk_color(risk: float) -> str:
@@ -75,18 +66,17 @@ def main() -> None:
     args = parser.parse_args()  # args.origin, args.destination, args.alpha で値を読める
 
     graph = score_graph(load_graph())
-    # *parse_latlon(...) で、(緯度, 経度) のタプルを2つの引数に展開して渡す
-    # （Ruby の splat と同じ）。
-    origin = nearest_node(graph, *parse_latlon(args.origin))
-    destination = nearest_node(graph, *parse_latlon(args.destination))
+    # 入力チェックからルート探索・要注意ポイントまでは、API と共通の plan_route に任せる。
+    plan = plan_route(graph, parse_latlon(args.origin), parse_latlon(args.destination), args.alpha)
+    route, baseline, cautions = plan.route, plan.baseline, plan.cautions
 
-    route = find_route(graph, origin, destination, args.alpha)
-    baseline = find_route(graph, origin, destination, alpha=0)
-    cautions = find_cautions(graph, route)
-
-    route_json = route_to_geojson(graph, route)
-    baseline_json = route_to_geojson(graph, baseline)
-    cautions_json = cautions_to_geojson(cautions)
+    # 辞書から3つの値を取り出す（キーの順番ではなく名前で取り出しているので取り違えない）。
+    geojson = plan_to_geojson(graph, plan)
+    route_json, baseline_json, cautions_json = (
+        geojson["route"],
+        geojson["baseline"],
+        geojson["cautions"],
+    )
     save_geojson(route_json, OUTPUT_DIR / "route.geojson")
     save_geojson(baseline_json, OUTPUT_DIR / "baseline.geojson")
     save_geojson(cautions_json, OUTPUT_DIR / "cautions.geojson")

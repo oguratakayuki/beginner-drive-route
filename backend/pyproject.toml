@@ -7,11 +7,13 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.168.0",
     "geopandas>=1.2.1",
     "networkx>=3.7",
     "numpy>=2.5.5",
     "osmnx>=2.2.0",
     "shapely>=2.2.0",
+    "uvicorn[standard]>=0.56.0",
 ]
 
 [build-system]
@@ -20,6 +22,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.1",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]
@@ -29,6 +32,10 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+# tests/conftest.py の定数を `from conftest import ...` で読むので、プロジェクト内のモジュールとして並べる
+known-local-folder = ["conftest"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

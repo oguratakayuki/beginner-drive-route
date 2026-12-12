@@ -15,6 +15,9 @@
 | **Shapely** | 2.2.0 | 間接（テストでは直接） | 道路の曲がった形（`geometry` の `LineString`）を表す。テストで曲がった道を作るときに直接使う | 1, 4, 5 |
 | **GeoPandas / pandas** | 1.2.1 / 3.1.2 | 間接 | OSMnx がグラフを作るときに内部で使う | 1 |
 | **requests** | 2.34.2 | 間接 | OSMnx が Overpass API と HTTP 通信するときに使う | 1 |
+| **FastAPI** | 0.168.0 | 直接 | Web API。型ヒントからリクエストの検証と API の説明ページ（`/docs`）を自動で作る | 9 |
+| **uvicorn** | 0.56.0 | 直接（起動コマンド） | FastAPI のアプリを動かすサーバー | 9 |
+| **Pydantic / Starlette** | — | 間接 | FastAPI が内部で使う（Pydantic：値の検証、Starlette：HTTP の処理） | 9 |
 
 ### 標準ライブラリ
 
@@ -24,7 +27,8 @@
 | `abc` | リスク要因の基底クラス `RiskFactor`（抽象メソッド `evaluate`） | scoring |
 | `pathlib` | 保存先パスの組み立て、ディレクトリ作成 | config, export |
 | `json` | GeoJSON の書き出し（`ensure_ascii=False` で日本語をそのまま保存） | export |
-| `typing` | 型ヒント（`Any`） | 各所 |
+| `typing` | 型ヒント（`Any`、`Annotated`） | 各所、api |
+| `contextlib` | サーバーの起動時の処理（`asynccontextmanager` で lifespan を作る） | api |
 | `argparse` | `run_route.py` のコマンドライン引数 | scripts |
 | `collections` | 値の件数を数える（`Counter`） | scripts |
 
@@ -33,7 +37,8 @@
 | ツール | 用途 |
 |---|---|
 | **uv** | Python のバージョン管理・仮想環境・依存関係の管理（`uv sync`, `uv run`） |
-| **pytest** | テスト（65件） |
+| **pytest** | テスト（86件） |
+| **httpx2** | FastAPI の `TestClient` が内部で使う HTTP クライアント（テストのときだけ） |
 | **ruff** | lint とフォーマット |
 
 ### 使わなかったもの

@@ -163,25 +163,49 @@ flowchart TD
 
 ---
 
+## backend：API のリクエスト1回
+
+サーバーの起動時に、道路グラフの読み込み（`load_graph`）とスコア付与（`score_graph`）を1回だけ行います。
+その後のリクエストでは、次の流れだけを実行します。詳しくは [features/09-api.md](features/09-api.md)。
+
+```mermaid
+flowchart TD
+    req[("GET /api/route")]:::io --> fa["FastAPI：クエリの検証<br/>Query(ge=0, le=10) など"]:::lib
+    fa --> gr["get_route()"]:::own
+    gr --> pl["parse_latlon() × 2"]:::own
+    pl --> pr["plan_route()<br/>エリア内か・同じ交差点でないか"]:::own
+    pr --> nn["nearest_node() × 2"]:::own
+    nn --> fr["find_route()：α と α=0"]:::own
+    fr --> sp["nx.shortest_path"]:::lib
+    fr --> fc["find_cautions()"]:::own
+    fc --> gj["plan_to_geojson()"]:::own
+    gj --> js["FastAPI：辞書 → JSON"]:::lib
+    js --> res[("200 応答")]:::io
+
+    classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef lib fill:#eeeeee,stroke:#888888,color:#333333
+    classDef io fill:#fef3c7,stroke:#d97706,color:#78350f
+```
+
 ## frontend：起動から表示まで
 
 ```mermaid
 flowchart TD
-    mainx["main.tsx<br/>createRoot().render(App)"]:::lib --> app["App<br/>useRouteData()"]:::own
-    app --> ue["useEffect（初回だけ実行）"]:::lib
-    ue --> lrd["loadRouteData()"]:::own
-    lrd --> fetch["fetch × 3 を Promise.all で並行実行"]:::lib
-    files[("public/data/*.geojson")]:::io --> fetch
-    fetch --> st["setState(ready / error)"]:::lib
-    st --> branch{"状態"}:::own
-    branch -- loading --> l["読み込み中…"]:::own
-    branch -- error --> e["エラーと対処方法を表示"]:::own
-    branch -- ready --> rv["RouteView<br/>useState: showBaseline, selectedCaution"]:::own
-    rv --> map["RouteMap"]:::own
-    rv --> panel["SidePanel"]:::own
+    mainx["main.tsx<br/>createRoot().render(App)"]:::lib --> app["App<br/>useState: origin, destination, alpha, …"]:::own
+    app --> ur["useRoute(origin, destination, alpha)"]:::own
+    ur --> ue["useEffect（条件が変わるたびに実行）<br/>前のリクエストは abort"]:::lib
+    ue --> fr["fetchRoute()"]:::own
+    fr --> fetch["fetch('/api/route?…')"]:::lib
+    fetch --> proxy["Vite の proxy"]:::lib
+    proxy --> api[("backend の API")]:::io
+    fetch --> st["setResult({ key, data / error })"]:::lib
+    st --> app
+    app --> map["RouteMap"]:::own
+    app --> panel["SidePanel<br/>地点の選択・α・比較表・一覧"]:::own
     map --> mc["MapContainer / TileLayer"]:::lib
     tiles[("OSM タイルサーバー")]:::io --> mc
-    map --> pl["Polyline（ルート・最短経路）<br/>CircleMarker（要注意・出発/到着）<br/>Popup / Tooltip"]:::lib
+    map --> pl["Polyline（ルート・最短経路）<br/>CircleMarker（要注意）<br/>Marker（出発/到着・ドラッグ可）"]:::lib
+    map --> ev["ClickToPlace / FitBoundsControl / FlyToCaution"]:::own
     map --> conv["toLatLng() / riskLevel()<br/>座標変換・色の決定"]:::own
 
     classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
@@ -189,22 +213,45 @@ flowchart TD
     classDef io fill:#fef3c7,stroke:#d97706,color:#78350f
 ```
 
+## frontend：地図をクリックして地点を置いたとき
+
+```mermaid
+sequenceDiagram
+    actor U as ユーザー
+    participant L as Leaflet（ライブラリ）
+    participant M as RouteMap / ClickToPlace（自作）
+    participant A as App（自作）
+    participant H as useRoute（自作）
+    participant B as backend API
+
+    U->>L: 地図をクリック
+    L->>M: click イベント（緯度経度）
+    M->>A: onClickMap(丸めた緯度経度)
+    A->>A: setOrigin(地点)、setPickTarget('destination')
+    A->>H: 再描画（origin が変わった）
+    H->>H: useEffect：前のリクエストを abort
+    H->>B: GET /api/route?from=…&to=…&alpha=…
+    B-->>H: 200（GeoJSON 3つ）または 400（理由）
+    H->>A: setResult → 再描画
+    A-->>U: 新しいルート・比較表・一覧（またはエラー）
+```
+
 ## frontend：一覧をクリックしたとき
 
-状態は `RouteView` に1つだけあり、変わると子コンポーネントが描き直されます。
+状態は `App` にまとめてあり、変わると子コンポーネントが描き直されます。
 
 ```mermaid
 sequenceDiagram
     actor U as ユーザー
     participant P as SidePanel（自作）
-    participant V as RouteView（自作）
+    participant V as App（自作）
     participant R as React（ライブラリ）
     participant M as RouteMap / FlyToCaution（自作）
     participant L as Leaflet（ライブラリ）
 
     U->>P: 一覧の項目をクリック
     P->>V: onSelectCaution(i)
-    V->>R: setSelectedCaution(i)
+    V->>R: setSelected({ data, index: i })
     R->>P: 再描画（選択中の項目を強調）
     R->>M: 再描画（選択中の丸を大きく）
     M->>M: useEffect（caution が変わった）

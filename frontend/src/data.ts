@@ -1,8 +1,9 @@
 /**
- * backend が出力した GeoJSON を読み込む。
- * ファイルは `npm run data` で public/data/ にコピーしておく。
+ * backend の API（GET /api/route）からルートを取得する。
+ * 開発中は Vite の proxy で /api を backend（localhost:8000）へ転送している（vite.config.ts）。
  */
 import { useEffect, useState } from 'react'
+import type { LatLng } from './geo'
 import type { CautionCollection, RouteCollection } from './types'
 
 export type RouteData = {
@@ -11,48 +12,71 @@ export type RouteData = {
   cautions: CautionCollection // 要注意ポイント
 }
 
-/** 読み込み中・失敗・成功の3状態。どれか1つだけが成り立つように union 型にする */
-export type LoadState =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | { status: 'ready'; data: RouteData }
+export type RouteRequest = {
+  origin: LatLng
+  destination: LatLng
+  alpha: number
+}
 
-async function fetchJson<T>(path: string): Promise<T> {
-  const response = await fetch(path)
+/**
+ * 取得の状態。
+ * 地点を動かすたびに取り直すので、取得中も直前のルートを描いたままにできるよう、
+ * 「データ」「取得中か」「エラー」を別々に持つ。
+ */
+export type RouteState = {
+  data: RouteData | null // 最後に取得できたルート（エラーのときは null）
+  loading: boolean
+  error: string | null // 利用者に見せるメッセージ
+}
+
+export async function fetchRoute(request: RouteRequest, signal?: AbortSignal): Promise<RouteData> {
+  const query = new URLSearchParams({
+    from: request.origin.join(','),
+    to: request.destination.join(','),
+    alpha: String(request.alpha),
+  })
+  const response = await fetch(`/api/route?${query}`, { signal })
   if (!response.ok) {
-    throw new Error(`${path} を読み込めませんでした（${response.status}）`)
+    // 400 のときは backend が {"detail": "出発地が対象エリアの外です…"} の形で理由を返す。
+    // 422（検証エラー）では detail が配列になるので、文字列のときだけそのまま使う。
+    const body: unknown = await response.json().catch(() => null)
+    const detail =
+      typeof body === 'object' && body !== null && 'detail' in body ? body.detail : null
+    throw new Error(
+      typeof detail === 'string' ? detail : `ルートを取得できませんでした（${response.status}）`,
+    )
   }
-  return (await response.json()) as T
+  return (await response.json()) as RouteData
 }
 
-export async function loadRouteData(): Promise<RouteData> {
-  const base = `${import.meta.env.BASE_URL}data`
-  const [route, baseline, cautions] = await Promise.all([
-    fetchJson<RouteCollection>(`${base}/route.geojson`),
-    fetchJson<RouteCollection>(`${base}/baseline.geojson`),
-    fetchJson<CautionCollection>(`${base}/cautions.geojson`),
-  ])
-  return { route, baseline, cautions }
-}
+/** 取得し終えた結果。どのリクエストに対する結果かを key で覚えておく */
+type Result = { key: string; data: RouteData | null; error: string | null }
 
-/** コンポーネントから使う読み込み用フック */
-export function useRouteData(): LoadState {
-  const [state, setState] = useState<LoadState>({ status: 'loading' })
+/** 地点や α が変わるたびにルートを取り直すフック */
+export function useRoute({ origin, destination, alpha }: RouteRequest): RouteState {
+  const [result, setResult] = useState<Result | null>(null)
+  // 今のリクエストを表す文字列。最後の結果の key と違えば「取得中」とみなす
+  // （取得中かどうかを別の state にすると、effect の中で同期的に更新することになるため）。
+  const key = `${origin}|${destination}|${alpha}`
 
   useEffect(() => {
-    // 読み込み完了前にコンポーネントが消えた場合に、古い結果で state を更新しないためのフラグ
-    let cancelled = false
-    loadRouteData()
-      .then((data) => {
-        if (!cancelled) setState({ status: 'ready', data })
-      })
+    // スライダーを動かすと短い間隔でリクエストが続く。新しいリクエストを出したら古い方を中止し、
+    // 遅れて届いた古い結果で画面が上書きされないようにする。
+    const controller = new AbortController()
+    fetchRoute({ origin, destination, alpha }, controller.signal)
+      .then((data) => setResult({ key, data, error: null }))
       .catch((error: unknown) => {
-        if (!cancelled) setState({ status: 'error', message: String(error) })
+        if (controller.signal.aborted) return // 中止したリクエストは何もしない
+        const message = error instanceof Error ? error.message : String(error)
+        setResult({ key, data: null, error: message })
       })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+    return () => controller.abort()
+  }, [key, origin, destination, alpha])
 
-  return state
+  const loading = result?.key !== key
+  return {
+    data: result?.data ?? null, // 取得中は直前のルートを描いたままにする
+    loading,
+    error: loading ? null : (result?.error ?? null),
+  }
 }

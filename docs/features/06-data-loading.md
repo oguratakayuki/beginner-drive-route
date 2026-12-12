@@ -2,47 +2,44 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`data.ts`](../../frontend/src/data.ts), [`types.ts`](../../frontend/src/types.ts) |
-| 入力 | `frontend/public/data/` の GeoJSON 3ファイル |
-| 出力 | `LoadState`（読み込み中 / 失敗 / 成功＋`RouteData`） |
-| 主なライブラリ | React（`useState`, `useEffect`）、ブラウザの `fetch` |
+| ファイル | [`data.ts`](../../frontend/src/data.ts), [`types.ts`](../../frontend/src/types.ts), [`vite.config.ts`](../../frontend/vite.config.ts) |
+| 入力 | 出発地・到着地・α（App の状態） |
+| 出力 | `RouteState`（直前に取得したルート・取得中か・エラーメッセージ） |
+| 主なライブラリ | React（`useState`, `useEffect`）、ブラウザの `fetch`, `AbortController` |
 
 ## 目的
 
-backend が出力した GeoJSON を読み込み、**型の付いたデータ**として画面に渡します。
-API サーバーは立てず、静的ファイルを読むだけにしています（GitHub Pages などにそのまま置けるようにするため）。
+出発地・到着地・α が変わるたびに backend の API（[機能9](09-api.md)）からルートを取り直し、**型の付いたデータ**として画面に渡します。
+
+> ステップ2までは、backend が出力した GeoJSON ファイルを `npm run data` で `public/data/` にコピーして読んでいました。
+> ステップ3で API から取得する形に変え、コピーの手順はなくなりました。
 
 ## データの受け渡し
 
 ```
-backend/data/output/*.geojson
-     │  npm run data（cp でコピー）
+ブラウザ（localhost:5173）
+     │  fetch('/api/route?from=…&to=…&alpha=…')
      ▼
-frontend/public/data/*.geojson     ← git では管理しない（生成物）
-     │  fetch
+Vite の開発サーバー ── proxy ──▶ backend（uvicorn, localhost:8000）
+     │
      ▼
-RouteData
+RouteData = { route, baseline, cautions }
 ```
 
-```bash
-cd frontend
-npm run data   # = mkdir -p public/data && cp ../backend/data/output/{route,baseline,cautions}.geojson public/data/
+```ts
+// vite.config.ts
+server: {
+  proxy: { '/api': 'http://localhost:8000' },
+},
 ```
+
+ブラウザからは同じオリジン（`localhost:5173`）に見えるので、CORS の設定が要りません。
 
 ## 主要なコード
 
 ### 型定義（types.ts）
 
 ```ts
-export type RouteSegmentProps = {
-  layer: 'route.segment'
-  risk: number
-  reasons: string[]
-  highway: string | null
-  name: string | null
-  length_m: number
-}
-
 export type RouteCollection = FeatureCollection<LineString, RouteSegmentProps> & {
   metadata: RouteSummary
 }
@@ -51,78 +48,81 @@ export type CautionKind = 'sharp_turn' | 'right_turn_major' | 'merge_to_major' |
 ```
 
 - GeoJSON の基本の型（`FeatureCollection`, `LineString` など）は `@types/geojson` を使い、`properties` の中身だけを自分で定義しています。
-- `layer: 'route.segment'` や `CautionKind` のように、**取りうる文字列を限定した型**（リテラル型）にすると、つづりの間違いを型チェックで見つけられます。
-- 型は backend の出力に合わせて**手で**書いています。backend の出力を変えたら、ここも合わせる必要があります。
+- `CautionKind` のように**取りうる文字列を限定した型**（リテラル型）にすると、つづりの間違いを型チェックで見つけられます。
+- API が返す GeoJSON の形はステップ2のファイルと同じなので、型はそのまま使えています。
 
-### 読み込み状態の型（data.ts）
-
-```ts
-export type LoadState =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | { status: 'ready'; data: RouteData }
-```
-
-**判別可能な union 型**と呼ばれる書き方です。
-`status` を見れば、その状態で使える項目が決まります（`ready` のときだけ `data` がある）。
-「読み込み中なのにデータがある」のようなありえない組み合わせを、型で防げます。
-
-### 読み込み（data.ts）
+### 取得（data.ts の fetchRoute）
 
 ```ts
-export async function loadRouteData(): Promise<RouteData> {
-  const base = `${import.meta.env.BASE_URL}data`
-  const [route, baseline, cautions] = await Promise.all([
-    fetchJson<RouteCollection>(`${base}/route.geojson`),
-    fetchJson<RouteCollection>(`${base}/baseline.geojson`),
-    fetchJson<CautionCollection>(`${base}/cautions.geojson`),
-  ])
-  return { route, baseline, cautions }
+export async function fetchRoute(request: RouteRequest, signal?: AbortSignal): Promise<RouteData> {
+  const query = new URLSearchParams({
+    from: request.origin.join(','),
+    to: request.destination.join(','),
+    alpha: String(request.alpha),
+  })
+  const response = await fetch(`/api/route?${query}`, { signal })
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null)
+    const detail = typeof body === 'object' && body !== null && 'detail' in body ? body.detail : null
+    throw new Error(
+      typeof detail === 'string' ? detail : `ルートを取得できませんでした（${response.status}）`,
+    )
+  }
+  return (await response.json()) as RouteData
 }
 ```
 
-- `Promise.all` で3ファイルを**並行して**取得します。
-- `import.meta.env.BASE_URL` は Vite が用意する値で、サブディレクトリに公開した場合でもパスがずれないようにします。
-- `fetchJson` は、HTTP エラー（404 など）のときに例外を投げます（`fetch` は 404 でも例外にならないため）。
+- `URLSearchParams` はクエリ文字列を組み立て、必要な文字をエスケープします。
+- `fetch` は 400 などのエラーでも例外を投げないので、`response.ok` を自分で調べます。
+- 400 のとき、backend は `{"detail": "出発地が対象エリアの外です…"}` の形で理由を返すので、それをそのまま画面に出します。
 
-### コンポーネントから使うフック（data.ts）
+### 状態の型（data.ts）
 
 ```ts
-export function useRouteData(): LoadState {
-  const [state, setState] = useState<LoadState>({ status: 'loading' })
+export type RouteState = {
+  data: RouteData | null   // 最後に取得できたルート（エラーのときは null）
+  loading: boolean
+  error: string | null     // 利用者に見せるメッセージ
+}
+```
+
+ステップ2では「読み込み中・失敗・成功のどれか1つ」の union 型でした。
+地点を動かすたびに取り直すようになったので、**取得中も直前のルートを描いたまま**にできるよう、3つを別々に持つ形に変えました。
+
+### フック（data.ts の useRoute）
+
+```ts
+export function useRoute({ origin, destination, alpha }: RouteRequest): RouteState {
+  const [result, setResult] = useState<Result | null>(null)
+  const key = `${origin}|${destination}|${alpha}`   // 今のリクエストを表す文字列
 
   useEffect(() => {
-    let cancelled = false
-    loadRouteData()
-      .then((data) => { if (!cancelled) setState({ status: 'ready', data }) })
-      .catch((error: unknown) => { if (!cancelled) setState({ status: 'error', message: String(error) }) })
-    return () => { cancelled = true }
-  }, [])
+    const controller = new AbortController()
+    fetchRoute({ origin, destination, alpha }, controller.signal)
+      .then((data) => setResult({ key, data, error: null }))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setResult({ key, data: null, error: error instanceof Error ? error.message : String(error) })
+      })
+    return () => controller.abort()
+  }, [key, origin, destination, alpha])
 
-  return state
+  const loading = result?.key !== key
+  return { data: result?.data ?? null, loading, error: loading ? null : (result?.error ?? null) }
 }
 ```
 
-- `useEffect(..., [])` の第2引数が空配列なので、**最初の表示のときに1回だけ**実行されます。
-- `cancelled` フラグは、読み込みが終わる前にコンポーネントが消えた場合に、古い結果で状態を更新しないためのものです。
-  開発時の React（StrictMode）は動作確認のために effect を2回実行するので、そのときの二重更新も防げます。
-
-### 状態に応じた表示（App.tsx）
-
-```tsx
-const state = useRouteData()
-if (state.status === 'loading') return <p>読み込み中…</p>
-if (state.status === 'error') return <div>…run_route.py と npm run data を実行してください…</div>
-return <RouteView data={state.data} />   // ここでは state.data が必ずある
-```
-
-エラー画面には、**データを用意する手順**を表示しています。初めて動かした人がつまずきやすい点のためです。
+- **古いリクエストの中止**：α のスライダーを動かすと、短い間隔でリクエストが続きます。
+  条件が変わると effect の後片付け（`return () => controller.abort()`）が呼ばれ、前のリクエストを中止します。
+  これにより、遅れて届いた古い結果で画面が上書きされることを防ぎます。
+- **取得中かどうかは計算で求める**：結果に「どのリクエストへの結果か」（`key`）を付けておき、今の `key` と違えば取得中とみなします。
+  取得中を別の state にすると effect の中で同期的に更新することになり、余分な再描画が起きるため（oxlint の `react/set-state-in-effect` が警告します）。
 
 ## 設計判断
 
-- 静的ファイルを読む方式にした理由、データの受け渡し → [設計書 step2 §3](../design/step2.md)
+- API 化の理由と、公開方法への影響 → [設計書 step3 §4](../design/step3.md)
 
 ## テスト
 
-型チェック（`npm run build` に含まれる `tsc -b`、strict 有効）で確認しています。
-読み込みに失敗したときのエラー表示は、自動テストを作っていません。
+型チェック（`npm run build` に含まれる `tsc -b`、strict 有効）と、Playwright での操作確認（[機能7](07-map.md)）で確かめています。
+`useRoute` 単体の自動テストはまだありません。
