@@ -1,4 +1,16 @@
-"""export のテスト。GeoJSON の構造が設計書 §5 のスキーマどおりかを確かめる。"""
+"""export（GeoJSON 出力）のテスト。
+
+[このファイルが担保すること]
+frontend は GeoJSON を読むだけで、中身の形を TypeScript の型（frontend/src/types.ts）として
+前提にしている。
+そのため、出力の形が設計書 §5 のスキーマから少しでも変わると、画面が壊れる。
+このテストは backend と frontend の「約束（スキーマ）」を守るためのもの。
+
+- 区間ごとの Feature に、決められた properties がすべて、決められた形で入ること
+- 座標・数値が決めた桁数に丸められること
+- リストになったタグが1つの文字列に結合されること
+- 日本語がエスケープされずに保存されること
+"""
 
 import json
 
@@ -10,6 +22,14 @@ from saferoute.routing import find_route
 
 
 def make_graph() -> nx.MultiDiGraph:
+    """丸めと結合の処理を確かめるための、1区間だけのグラフ。
+
+    わざと「丸めが必要な値」と「リストになったタグ」を入れている:
+    - x=130.0000001 … 小数第6位に丸めると 130.0 になる
+    - length=93.25  … 小数第1位に丸めると 93.2 になる（下のテストのコメント参照）
+    - risk=0.333    … 小数第2位に丸めると 0.33 になる
+    - highway がリスト … "residential・unclassified" に結合される
+    """
     g = nx.MultiDiGraph()
     g.add_node(1, x=130.0000001, y=33.0)
     g.add_node(2, x=130.001, y=33.0)
@@ -26,27 +46,41 @@ def make_graph() -> nx.MultiDiGraph:
 
 
 def test_route_to_geojson():
+    """ルートの GeoJSON が、スキーマどおりの構造と値になること。
+
+    properties は辞書全体を == で比較している。項目の過不足があっても失敗するので、
+    「frontend の型と食い違う項目を追加・削除していないこと」まで担保できる。
+    """
     g = make_graph()
     data = route_to_geojson(g, find_route(g, 1, 2, alpha=2))
 
     assert data["type"] == "FeatureCollection"
+    # 【Python の丸めに注意】93.25 を小数第1位に丸めると 93.2 になる
+    # （Ruby の 93.25.round(1) は 93.3）。
+    # Python の round は「ちょうど真ん中のときは偶数側に丸める」方式（銀行丸め）のため。
+    # 表示用の値なので、この差は問題にしていない。
     assert data["metadata"]["length_m"] == 93.2
     feature = data["features"][0]
     assert feature["geometry"] == {
         "type": "LineString",
-        "coordinates": [[130.0, 33.0], [130.001, 33.0]],  # 6桁に丸める
+        "coordinates": [[130.0, 33.0], [130.001, 33.0]],  # 130.0000001 → 130.0（6桁に丸める）
     }
     assert feature["properties"] == {
-        "layer": "route.segment",
-        "risk": 0.33,
+        "layer": "route.segment",  # frontend が描き方を決める目印
+        "risk": 0.33,  # 0.333 → 0.33
         "reasons": ["生活道路(residential)"],
-        "highway": "residential・unclassified",
+        "highway": "residential・unclassified",  # リスト → 「・」で結合した文字列
         "name": "大名中央通り",
         "length_m": 93.2,
     }
 
 
 def test_cautions_to_geojson():
+    """要注意ポイントの GeoJSON が、Point と決められた properties になること。
+
+    座標が [経度, 緯度] の順（GeoJSON の仕様）になっていることを確かめる。
+    Caution は lat, lon の順で持っているので、ここで順番を入れ替え損ねると地図上の位置がずれる。
+    """
     caution = Caution(
         node=1,
         lat=33.58,
@@ -56,14 +90,24 @@ def test_cautions_to_geojson():
         messages=["右折：明治通り（片側2車線）の交差点"],
     )
     feature = cautions_to_geojson([caution])["features"][0]
-    assert feature["geometry"] == {"type": "Point", "coordinates": [130.39, 33.58]}
+    assert feature["geometry"] == {"type": "Point", "coordinates": [130.39, 33.58]}  # [経度, 緯度]
     assert feature["properties"]["layer"] == "caution.turn"
     assert feature["properties"]["kinds"] == ["right_turn_major"]
 
 
+# tmp_path は pytest が用意する一時ディレクトリ（Path 型）。テストが終わると自動で片付く。
+# 引数に名前を書くだけで使える組み込みの fixture（RSpec で Dir.mktmpdir を使うのに近い）。
 def test_save_geojson_keeps_japanese(tmp_path):
-    path = tmp_path / "out" / "a.geojson"
+    """日本語がエスケープされずに保存され、読み戻しても同じ値になること。
+
+    担保すること:
+    - ファイルを開いて目で見たときに日本語が読めること（\\u660e のような表記にならない）
+    - 保存先のディレクトリ（out/）がなくても自動で作られること
+    """
+    path = tmp_path / "out" / "a.geojson"  # out/ はまだ存在しない
     save_geojson({"type": "FeatureCollection", "features": [], "note": "明治通り"}, path)
     text = path.read_text(encoding="utf-8")
+    # `"明治通り" in text` は「文字列に含まれるか」（Ruby の text.include?("明治通り")）。
     assert "明治通り" in text
+    # json.loads は JSON 文字列を辞書に戻す（Ruby の JSON.parse）。
     assert json.loads(text)["note"] == "明治通り"

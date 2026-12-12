@@ -11,6 +11,7 @@ from typing import Any
 
 import networkx as nx
 
+# 丸括弧で囲むと、import する名前を複数行に分けて書ける。
 from saferoute.scoring.factors import (
     MultiLaneFactor,
     NarrowRoadFactor,
@@ -23,6 +24,7 @@ from saferoute.scoring.factors import (
 # - 車線数系は道路種別への「上乗せ」として小さめにする（仮説値）。
 #   例: 片側2車線の主要地方道 = 0.8 + 0.2×0.5 = 0.9
 #       対面1車線の生活道路   = 0.3 + 0.2×1.0 = 0.5（県道と同程度）
+# 変数名の後の `: list[RiskFactor]` は変数の型ヒント（実行時には影響しない）。
 DEFAULT_FACTORS: list[RiskFactor] = [
     RoadClassFactor(weight=1.0),
     MultiLaneFactor(weight=0.2),
@@ -30,6 +32,11 @@ DEFAULT_FACTORS: list[RiskFactor] = [
 ]
 
 
+# 【Python の落とし穴】デフォルト引数（factors=DEFAULT_FACTORS）は、関数を定義した時に
+# 1回だけ評価され、呼び出しのたびに同じオブジェクトが使い回される（Ruby は毎回評価し直す）。
+# 関数の中で factors を書き換えると次の呼び出しにも影響するが、ここでは読むだけなので問題ない。
+#
+# 戻り値の `tuple[float, list[str]]` は「(リスク, 理由文のリスト) の2つ組」を返すという意味。
 def score_edge(
     edge: dict[str, Any], factors: list[RiskFactor] = DEFAULT_FACTORS
 ) -> tuple[float, list[str]]:
@@ -39,10 +46,12 @@ def score_edge(
     for factor in factors:
         result = factor.evaluate(edge)
         if result.score <= 0:
-            continue
+            continue  # 当てはまらない要因は、合計にも理由文にも入れない
         total += factor.weight * result.score
+        # reason が None や空文字のときは偽になるので追加しない（`if result.reason`）。
         if result.reason:
-            reasons.append(result.reason)
+            reasons.append(result.reason)  # append は Ruby の << / push
+    # `return a, b` はタプル (a, b) を返す。Ruby の `return a, b`（配列を返す）とほぼ同じ。
     return min(1.0, total), reasons
 
 
@@ -50,6 +59,13 @@ def score_graph(
     graph: nx.MultiDiGraph, factors: list[RiskFactor] = DEFAULT_FACTORS
 ) -> nx.MultiDiGraph:
     """グラフの全エッジに risk と reasons を書き込んで返す（グラフ自体を変更する）。"""
+    # graph.edges(keys=True, data=True) は (始点, 終点, キー, 属性辞書) の4つ組を順に返す。
+    # for 文で4つの変数に分解して受け取っている（Ruby の each { |u, v, key, edge| ... }）。
+    # 名前の先頭の _ は「受け取るけれど使わない」という慣習（Ruby の |_u, _v| と同じ）。
+    #
+    # edge は NetworkX が持っている属性辞書そのもの（コピーではない）なので、
+    # edge["risk"] = ... と書き込むとグラフ本体が変わる。
     for _u, _v, _key, edge in graph.edges(keys=True, data=True):
+        # 左辺に2つ並べると、戻り値のタプルを分解して代入する（Ruby の多重代入 a, b = ...）。
         edge["risk"], edge["reasons"] = score_edge(edge, factors)
     return graph

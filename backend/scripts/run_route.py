@@ -8,9 +8,10 @@
   route.geojson     … ルート（区間ごと、リスク・理由付き）
   cautions.geojson  … 要注意ポイント
   baseline.geojson  … 比較用の最短経路（α=0）
-  preview.geojson   … 上の2つと α=0 の最短経路をまとめ、geojson.io で色分け表示できるようにしたもの
+  preview.geojson   … 上の3つをまとめ、geojson.io で色分け表示できるようにしたもの
 """
 
+# argparse はコマンドライン引数を解析する標準ライブラリ（Ruby の OptionParser）。
 import argparse
 
 from saferoute.caution import find_cautions
@@ -25,6 +26,10 @@ DEFAULT_DESTINATION = "33.5916,130.3988"  # 天神駅付近
 
 
 def parse_latlon(text: str) -> tuple[float, float]:
+    """'33.5806,130.3776' のような文字列を (緯度, 経度) の数値にする。"""
+    # text.split(",") は Ruby と同じく文字列の分割。
+    # (float(part) for part in ...) で各部分を数値にし、左辺の2変数に分解して代入する。
+    # Ruby の lat, lon = text.split(",").map(&:to_f) と同じ。
     lat, lon = (float(part) for part in text.split(","))
     return lat, lon
 
@@ -44,6 +49,10 @@ def build_preview(route: GeoJSON, cautions: GeoJSON, baseline: GeoJSON) -> GeoJS
     スタイルはプレビュー専用。フロントエンド向けの route/cautions には含めない。
     """
     features = []
+    # 辞書同士の `|` は「マージした新しい辞書」を返す（Ruby の Hash#merge）。右側の値が優先される。
+    # 元の辞書は変更しないので、route / cautions / baseline の中身はそのまま残る。
+    #   f | {"properties": ...}  … f をコピーし、properties だけ差し替える
+    #   f["properties"] | style  … 元の properties に色の指定を足す
     for f in baseline["features"]:
         style = {"stroke": "#888888", "stroke-width": 2, "stroke-opacity": 0.6}
         features.append(f | {"properties": f["properties"] | style | {"layer": "route.baseline"}})
@@ -58,12 +67,16 @@ def build_preview(route: GeoJSON, cautions: GeoJSON, baseline: GeoJSON) -> GeoJS
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="初心者向け練習ルートを GeoJSON で出力する")
+    # --from は Python の予約語（from）と同じ名前なので、dest="origin" で別名の変数に入れる。
     parser.add_argument("--from", dest="origin", default=DEFAULT_ORIGIN, help="出発地 '緯度,経度'")
     parser.add_argument("--to", dest="destination", default=DEFAULT_DESTINATION, help="目的地")
+    # type=float で、文字列の引数を数値に変換して受け取る。
     parser.add_argument("--alpha", type=float, default=DEFAULT_ALPHA, help="リスク回避度 α")
-    args = parser.parse_args()
+    args = parser.parse_args()  # args.origin, args.destination, args.alpha で値を読める
 
     graph = score_graph(load_graph())
+    # *parse_latlon(...) で、(緯度, 経度) のタプルを2つの引数に展開して渡す
+    # （Ruby の splat と同じ）。
     origin = nearest_node(graph, *parse_latlon(args.origin))
     destination = nearest_node(graph, *parse_latlon(args.destination))
 
@@ -83,15 +96,22 @@ def main() -> None:
     )
 
     detour = route.length_m / baseline.length_m - 1
+    # f-string の {値:書式} で表示形式を指定できる（Ruby の format に相当）。
+    #   :.0f  … 小数点以下0桁（3299.0 → "3299"）
+    #   :+.0% … 符号付きのパーセント表示（0.1336 → "+13%"）
+    #   :.2f  … 小数点以下2桁（0.2804 → "0.28"）
     print(
         f"α={args.alpha}: {route.length_m:.0f}m（最短 {baseline.length_m:.0f}m から {detour:+.0%}）"
     )
     print(f"  平均リスク {route.mean_risk:.2f}（最短 {baseline.mean_risk:.2f}）")
+    # len(x) は要素数（Ruby の x.size / x.length）。Python では関数として呼ぶ。
     print(f"  要注意ポイント {len(cautions)} 地点")
     for c in cautions:
         print(f"    - {' / '.join(c.messages)}")
     print(f"出力先: {OUTPUT_DIR}")
 
 
+# このファイルを直接実行したときだけ main() を呼ぶ（他のファイルから import したときは呼ばない）。
+# Ruby の `if __FILE__ == $0` と同じ定番の書き方。
 if __name__ == "__main__":
     main()

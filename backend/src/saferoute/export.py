@@ -2,6 +2,10 @@
 
 フロントエンド（ステップ2）はこの GeoJSON を読むだけにし、計算ロジックは持たせない。
 すべての Feature は properties.layer を持ち、フロントエンドはそれで描画を切り替える。
+
+[Python メモ]
+GeoJSON は Python の「辞書とリストの入れ子」としてそのまま組み立て、最後に json.dumps で文字列にする
+（Ruby で Hash と Array を組み立てて JSON.generate するのと同じ）。
 """
 
 import json
@@ -22,12 +26,23 @@ GeoJSON = dict[str, Any]
 
 
 def _round_coords(coords: list[tuple[float, float]]) -> list[list[float]]:
+    """座標の列を小数第6位に丸め、JSON にしやすいリストのリストにする。
+
+    例: [(130.3795123456, 33.5782019)] → [[130.379512, 33.578202]]
+    """
+    # `for lon, lat in coords` で、各タプル (経度, 緯度) を2つの変数に分解して受け取る。
+    # Ruby の coords.map { |lon, lat| [lon.round(6), lat.round(6)] } と同じ。
     return [[round(lon, COORD_DIGITS), round(lat, COORD_DIGITS)] for lon, lat in coords]
 
 
 def _join(value: Any) -> str | None:
-    """リストになりうるタグ値（name, highway）を1つの文字列にする。"""
+    """リストになりうるタグ値（name, highway）を1つの文字列にする。
+
+    例: ['residential', 'unclassified'] → 'residential・unclassified'、None → None
+    """
+    # str(v) は文字列への変換（Ruby の to_s）。
     items = [str(v) for v in as_list(value)]
+    # "・".join(items) は Ruby の items.join("・")（Python は区切り文字側のメソッド）。
     return "・".join(items) if items else None
 
 
@@ -38,6 +53,7 @@ def route_to_geojson(graph: nx.MultiDiGraph, route: Route) -> GeoJSON:
     ルート全体の集計値は FeatureCollection の metadata に入れる。
     """
     features = []
+    # route.edges は [(u, v, key), ...]。各タプルを3つの変数に分解して受け取る。
     for u, v, key in route.edges:
         edge = graph.edges[u, v, key]
         features.append(
@@ -49,6 +65,8 @@ def route_to_geojson(graph: nx.MultiDiGraph, route: Route) -> GeoJSON:
                 },
                 "properties": {
                     "layer": "route.segment",
+                    # round(値, 桁数) は小数を指定の桁に丸める（Ruby の value.round(2)）。
+                    # 0.30000000000000004 のような浮動小数点の誤差を表示に出さないため。
                     "risk": round(edge["risk"], 2),
                     "reasons": edge["reasons"],
                     "highway": _join(edge.get("highway")),
@@ -72,11 +90,14 @@ def route_to_geojson(graph: nx.MultiDiGraph, route: Route) -> GeoJSON:
 
 def cautions_to_geojson(cautions: list[Caution]) -> GeoJSON:
     """要注意ポイントを Point の FeatureCollection にする。"""
+    # リスト内包表記の「式」の部分に、辞書をまるごと書いている。
+    # Ruby の cautions.map { |c| { "type" => "Feature", ... } } と同じ。
     features = [
         {
             "type": "Feature",
             "geometry": {
                 "type": "Point",
+                # 1点だけのリストを丸めて、先頭（[0]）を取り出している。
                 "coordinates": _round_coords([(c.lon, c.lat)])[0],
             },
             "properties": {
@@ -91,7 +112,13 @@ def cautions_to_geojson(cautions: list[Caution]) -> GeoJSON:
     return {"type": "FeatureCollection", "features": features}
 
 
+# `-> None` は「戻り値なし」
+# （Ruby では最後の式が戻り値になるが、Python は return がなければ None を返す）。
 def save_geojson(data: GeoJSON, path: Path) -> None:
     """GeoJSON をファイルに保存する（日本語をそのまま読めるよう ensure_ascii=False）。"""
     path.parent.mkdir(parents=True, exist_ok=True)
+    # json.dumps は Ruby の JSON.pretty_generate に相当。
+    #   ensure_ascii=False … 日本語を 城 のようにエスケープせず、そのまま書く
+    #   indent=2          … 2スペースでインデントして読みやすくする
+    # path.write_text は Ruby の File.write(path, 文字列)。
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

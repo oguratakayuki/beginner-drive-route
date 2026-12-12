@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from typing import Any
 
 import networkx as nx
+
+# NumPy は数値計算ライブラリ。np.array は「同じ型の数値を並べた配列」で、
+# 配列全体に対する計算を（Python のループを書かずに）まとめて高速に行える。
 import numpy as np
 import osmnx as ox
 
@@ -24,6 +27,7 @@ HIGH_RISK_THRESHOLD = 0.7
 
 # ルートを (u, v, key) の列で表す。MultiDiGraph では同じ2ノード間に
 # 複数の道路区間がありうるので、どの区間を通ったかまで記録する。
+# ↓ 型に別名を付けている（型エイリアス）。以降 EdgeKey と書けば (int, int, int) のタプルの意味。
 EdgeKey = tuple[int, int, int]
 
 
@@ -50,17 +54,29 @@ def nearest_node(graph: nx.MultiDiGraph, lat: float, lon: float) -> int:
     osmnx.distance.nearest_nodes は緯度経度のグラフだと scikit-learn が必要になる。
     対象エリアのノードは 2,000 個程度なので、全ノードとの距離を計算して最小を選ぶ。
     """
+    # list(graph.nodes) でノード ID の一覧を配列にする（Ruby の to_a）。
     node_ids = list(graph.nodes)
+    # [式 for n in リスト] はリスト内包表記（Ruby の node_ids.map { |n| graph.nodes[n]["y"] }）。
+    # それを np.array で NumPy 配列にする。lats[i] と node_ids[i] は同じノードを指す。
     lats = np.array([graph.nodes[n]["y"] for n in node_ids])
     lons = np.array([graph.nodes[n]["x"] for n in node_ids])
+    # 1点 (lat, lon) と、配列で渡した全ノードとの距離を「一度に」計算し、距離の配列を返す。
     distances = ox.distance.great_circle(lat, lon, lats, lons)
+    # np.argmin は「最小値がある位置（添字）」を返す
+    # （Ruby の distances.each_with_index.min_by { |d, _| d }[1]）。
+    # NumPy の整数型を Python の int に変換してから、ノード ID の配列を引いている。
     return node_ids[int(np.argmin(distances))]
 
 
+# 名前の先頭の _ は「このモジュールの中だけで使う関数」という慣習
+# （Ruby の private に近いが、強制力はない）。
 def _cheapest_parallel_edge(
     graph: nx.MultiDiGraph, u: int, v: int, alpha: float
 ) -> tuple[int, dict[str, Any]]:
     """u→v 間に並行する区間が複数あるとき、コストが最小のものを返す。"""
+    # graph[u][v] は {キー: 属性辞書} の辞書。辞書をそのまま min に渡すと「キー」を順に調べる。
+    # lambda k: ... は無名関数（Ruby の ->(k) { ... }）。
+    # つまり Ruby の graph[u][v].keys.min_by { |k| edge_cost(graph[u][v][k], alpha) } と同じ。
     key = min(graph[u][v], key=lambda k: edge_cost(graph[u][v][k], alpha))
     return key, graph[u][v][key]
 
@@ -70,14 +86,28 @@ def find_route(graph: nx.MultiDiGraph, origin: int, destination: int, alpha: flo
 
     # NetworkX に渡す重み関数。MultiDiGraph では第3引数に
     # {key: 属性辞書} が渡されるので、並行区間のうち最小コストを返す。
+    # この関数は外側の引数 alpha を参照している
+    # （クロージャ。Ruby のブロックが外の変数を見られるのと同じ）。
     def weight(u: int, v: int, parallel_edges: dict[int, dict[str, Any]]) -> float:
+        # min(式 for e in ...) はジェネレータ式。リストを作らずに順に値を出して最小を取る。
+        # Ruby の parallel_edges.values.map { |e| edge_cost(e, alpha) }.min と同じ結果。
         return min(edge_cost(e, alpha) for e in parallel_edges.values())
 
+    # 関数そのもの（weight）を引数として渡せる。
+    # NetworkX はエッジを調べるたびに weight(u, v, 辞書) を呼ぶ。
+    # Ruby で言えば method(:weight) や lambda を渡すイメージ。
     nodes = nx.shortest_path(graph, origin, destination, weight=weight)
 
     edges: list[EdgeKey] = []
+    # a = b = c = 0.0 は3つの変数をまとめて 0.0 で初期化する（数値は変更不可なので共有しても安全）。
     length = risk_length = high_risk_length = 0.0
+    # 隣り合う2ノードを順に取り出す。Ruby の nodes.each_cons(2) { |u, v| ... } と同じ。
+    #   nodes[:-1] … 最後の要素を除いたリスト（スライス。Ruby の nodes[0...-1]）
+    #   nodes[1:]  … 先頭の要素を除いたリスト（Ruby の nodes[1..]）
+    #   zip(a, b)  … 2つのリストを先頭から組にする（Ruby の a.zip(b)）
+    #   strict=True … 長さが違ったらエラーにする（取りこぼしの防止）
     for u, v in zip(nodes[:-1], nodes[1:], strict=True):
+        # 戻り値のタプル (キー, 属性辞書) を2つの変数に分解して受け取る。
         key, edge = _cheapest_parallel_edge(graph, u, v, alpha)
         edges.append((u, v, key))
         length += edge["length"]
@@ -90,6 +120,7 @@ def find_route(graph: nx.MultiDiGraph, origin: int, destination: int, alpha: flo
         nodes=nodes,
         edges=edges,
         length_m=length,
+        # 出発地と目的地が同じ（距離0）だと 0 で割ってしまうので、そのときは 0.0 にする。
         mean_risk=risk_length / length if length > 0 else 0.0,
         high_risk_length_m=high_risk_length,
     )
