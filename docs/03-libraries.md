@@ -34,7 +34,10 @@
 | `json` | GeoJSON の書き出し（`ensure_ascii=False` で日本語をそのまま保存） | export |
 | `typing` | 型ヒント（`Any`、`Annotated`） | 各所、api |
 | `os` | 環境変数 `DATABASE_URL` の読み取り | db |
-| `zoneinfo` | 日本時間（`Asia/Tokyo`）の日時 | tests（今後は事故データの取り込み） |
+| `zoneinfo` | 日本時間（`Asia/Tokyo`）の日時 | accidents |
+| `csv` | 事故データ（Shift-JIS の CSV）を見出しの名前で読む（`DictReader`） | accidents |
+| `urllib.request` | 事故データの CSV のダウンロード | scripts |
+| `itertools` | 2,000件ずつに区切って DB に送る（`batched`、Python 3.12 から） | scripts |
 | `contextlib` | サーバーの起動時の処理（`asynccontextmanager` で lifespan を作る） | api |
 | `argparse` | `run_route.py` のコマンドライン引数 | scripts |
 | `collections` | 値の件数を数える（`Counter`） | scripts |
@@ -44,7 +47,7 @@
 | ツール | 用途 |
 |---|---|
 | **uv** | Python のバージョン管理・仮想環境・依存関係の管理（`uv sync`, `uv run`） |
-| **pytest** | テスト（99件。`db` の印が付いた4件は Docker の DB が必要） |
+| **pytest** | テスト（115件。`db` の印が付いた5件は Docker の DB が必要） |
 | **Docker Compose** | DB（PostgreSQL 17 + PostGIS 3.5、`imresamu/postgis`）と backend の起動 |
 | **httpx2** | FastAPI の `TestClient` が内部で使う HTTP クライアント（テストのときだけ） |
 | **ruff** | lint とフォーマット |

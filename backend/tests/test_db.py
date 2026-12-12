@@ -7,65 +7,28 @@
 - 同じ事故（年・都道府県・警察署・本票番号）を二重に登録できないこと
 
 [実行に必要なもの]
-Docker の DB（`docker compose up -d db`）。テスト用のデータベース saferoute_test を使うので、
+Docker の DB（`docker compose up -d db`）。engine・session の fixture は conftest.py にある。
+テスト用のデータベース saferoute_test を使うので、
 本番用のデータ（saferoute）には触らない。
 DB に接続できないときは、このファイルのテストは飛ばす（skip）。
 """
 
-import os
 from datetime import datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from geoalchemy2.shape import from_shape
 from shapely.geometry import Point
-from sqlalchemy import func, inspect, select, text
-from sqlalchemy.exc import IntegrityError, OperationalError
-from sqlalchemy.orm import Session
+from sqlalchemy import func, inspect, select
+from sqlalchemy.exc import IntegrityError
 
-from saferoute.db import DEFAULT_TEST_DATABASE_URL, SRID, Accident, make_engine
+from saferoute.db import SRID, Accident
 
 # このファイルのテストすべてに「db」という印を付ける（pyproject.toml の markers に登録済み）。
 # `uv run pytest -m "not db"` で、DB を使うテストだけを除いて実行できる。
 pytestmark = pytest.mark.db
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
 JST = ZoneInfo("Asia/Tokyo")
-
-
-# scope="module"：このファイルの中で1回だけ作り、全テストで使い回す（RSpec の before(:all)）。
-# マイグレーションの実行は数百ミリ秒かかるので、テストごとにはやらない。
-@pytest.fixture(scope="module")
-def engine():
-    url = os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
-    engine = make_engine(url)
-    try:
-        # 接続できるかを試す。できなければ、このファイルのテストをすべて飛ばす
-        with engine.connect():
-            pass
-    except OperationalError:
-        pytest.skip("テスト用の DB に接続できません（docker compose up -d db で起動してください）")
-
-    # Alembic をコードから呼び、テスト用のデータベースを最新の状態にする
-    # （rails db:migrate RAILS_ENV=test）
-    config = Config(BACKEND_ROOT / "alembic.ini")
-    config.set_main_option("sqlalchemy.url", url)
-    command.upgrade(config, "head")
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture
-def session(engine):
-    """テストごとの Session。終わったら accidents を空にして、他のテストに影響しないようにする。"""
-    with Session(engine) as session:
-        yield session
-        session.rollback()  # 失敗したテストの途中の変更を取り消す
-    with engine.begin() as conn:
-        conn.execute(text("TRUNCATE accidents RESTART IDENTITY"))
 
 
 def make_accident(**overrides) -> Accident:

@@ -6,10 +6,19 @@ conftest.py は pytest が自動で読み込む特別なファイル。ここで
 fixture ではない定数（座標）は、parametrize の表で使うために `from conftest import ...` で読み込む。
 """
 
+import os
+from pathlib import Path
+
 import networkx as nx
 import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from saferoute.area import TargetArea
+from saferoute.db import DEFAULT_TEST_DATABASE_URL, make_engine
 from saferoute.scoring import score_graph
 from saferoute.service import RoadNetwork
 
@@ -71,3 +80,42 @@ def network(area_graph) -> RoadNetwork:
     RSpec の let が別の let を参照するのと同じ。
     """
     return RoadNetwork.build(area_graph, TEST_AREA)
+
+
+# ===========================================================================
+# DB（Docker の PostgreSQL + PostGIS）を使うテスト用。使うテストには @pytest.mark.db を付ける
+# ===========================================================================
+
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
+
+# scope="session"：テスト全体で1回だけ作り、使い回す（RSpec の before(:suite)）。
+# マイグレーションの実行は数百ミリ秒かかるので、テストごとにはやらない。
+@pytest.fixture(scope="session")
+def engine():
+    url = os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
+    engine = make_engine(url)
+    try:
+        # 接続できるかを試す。できなければ、この fixture を使うテストをすべて飛ばす
+        with engine.connect():
+            pass
+    except OperationalError:
+        pytest.skip("テスト用の DB に接続できません（docker compose up -d db で起動してください）")
+
+    # Alembic をコードから呼び、テスト用のデータベースを最新の状態にする
+    # （rails db:migrate RAILS_ENV=test）
+    config = Config(BACKEND_ROOT / "alembic.ini")
+    config.set_main_option("sqlalchemy.url", url)
+    command.upgrade(config, "head")
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def session(engine):
+    """テストごとの Session。終わったら accidents を空にして、他のテストに影響しないようにする。"""
+    with Session(engine) as session:
+        yield session
+        session.rollback()  # 失敗したテストの途中の変更を取り消す
+    with engine.begin() as conn:
+        conn.execute(text("TRUNCATE accidents RESTART IDENTITY"))

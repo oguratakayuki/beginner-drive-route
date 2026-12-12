@@ -17,6 +17,7 @@ uv sync                                   # 仮想環境の作成と依存関係
 uv run python scripts/inspect_graph.py    # 道路グラフを取得し、属性の分布を表示
 uv run python scripts/compare_alpha.py    # α（リスク回避度）を変えたルートの比較
 uv run python scripts/run_route.py        # ルートと要注意ポイントを GeoJSON で出力
+uv run python scripts/import_accidents.py # 交通事故データ（2019〜2025年）を DB に取り込む（DB の起動が必要）
 uv run pytest                             # テスト
 ```
 
@@ -60,3 +61,5 @@ npm run dev     # http://localhost:5173 を開く
 ## データ出典
 
 © OpenStreetMap contributors（ODbL）
+
+出典：警察庁「交通事故統計情報のオープンデータ」（https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html）を加工して作成
