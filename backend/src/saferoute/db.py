@@ -18,8 +18,12 @@ from typing import Any
 
 from geoalchemy2 import Geometry, WKBElement
 from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
     DateTime,
     Engine,
+    Float,
+    ForeignKey,
     Index,
     SmallInteger,
     String,
@@ -94,3 +98,70 @@ class Accident(Base):
     geom: Mapped[WKBElement] = mapped_column(Geometry("POINT", srid=SRID, spatial_index=False))
     # 元の行をまるごと（見出し → 値）。年によって項目が違うので、使わない項目も捨てずに残す
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class RoadNode(Base):
+    """道路グラフのノード（交差点・行き止まり）。事故を交差点に割り当てるために DB にも置く。
+
+    ルート探索は今までどおりメモリのグラフで行う。ここは「最寄りの交差点」を検索するための写し。
+    """
+
+    __tablename__ = "road_nodes"
+    __table_args__ = (Index("ix_road_nodes_geom", "geom", postgresql_using="gist"),)
+
+    # OSM のノード ID は 100億を超えるので、64ビットの整数（BIGINT）にする。
+    # autoincrement=False：ID は OSM のものを使い、DB に連番を振らせない
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    street_count: Mapped[int] = mapped_column(SmallInteger)  # つながる道路の数（3以上が交差点）
+    geom: Mapped[WKBElement] = mapped_column(Geometry("POINT", srid=SRID, spatial_index=False))
+
+
+class RoadEdge(Base):
+    """道路区間（向きを区別しない）。事故を道路区間に割り当てるために DB にも置く。
+
+    グラフでは対面通行の道路が往復2本（u→v と v→u）の有向エッジになっているが、
+    事故の割り当てでは向きを区別しないので、1本にまとめる（u < v の向きで持つ。road_store.py）。
+    """
+
+    __tablename__ = "road_edges"
+    __table_args__ = (Index("ix_road_edges_geom", "geom", postgresql_using="gist"),)
+
+    # (u, v, key) の3つで1本を表す（グラフのエッジのキーと同じ）。複合主キー
+    u: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    v: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    key: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    highway: Mapped[str] = mapped_column(String(64))  # 道路の種別（リストのときは "a,b"）
+    length_m: Mapped[float] = mapped_column(Float)
+    geom: Mapped[WKBElement] = mapped_column(Geometry("LINESTRING", srid=SRID, spatial_index=False))
+
+
+class AccidentAssignment(Base):
+    """事故1件を、交差点（ノード）か道路区間（エッジ）のどちらか1つに割り当てた結果。
+
+    距離はそのまま記録し、「何 m までを有効とするか」は使う側（集計）で決める
+    （分布を見てから決めるため。設計書 step3 §5.2）。
+    """
+
+    __tablename__ = "accident_assignments"
+    __table_args__ = (
+        # target が "node" なら node_id、"edge" なら u, v, key が入っていること
+        CheckConstraint(
+            "(target = 'node' AND node_id IS NOT NULL AND u IS NULL)"
+            " OR (target = 'edge' AND node_id IS NULL AND u IS NOT NULL)",
+            name="ck_accident_assignments_target",
+        ),
+    )
+
+    # 事故1件につき1行なので、事故の ID をそのまま主キーにする。
+    # ForeignKey(..., ondelete="CASCADE")：事故が消えたら割り当ても消える
+    # （Rails の dependent: :destroy）
+    accident_id: Mapped[int] = mapped_column(
+        ForeignKey("accidents.id", ondelete="CASCADE"), primary_key=True
+    )
+    target: Mapped[str] = mapped_column(String(4))  # "node" または "edge"
+    # `int | None` の列は NULL を許す（nullable）
+    node_id: Mapped[int | None] = mapped_column(BigInteger)
+    u: Mapped[int | None] = mapped_column(BigInteger)
+    v: Mapped[int | None] = mapped_column(BigInteger)
+    key: Mapped[int | None] = mapped_column(SmallInteger)
+    distance_m: Mapped[float] = mapped_column(Float)  # 事故の地点から割り当て先までの距離

@@ -18,6 +18,7 @@ uv run python scripts/inspect_graph.py    # 道路グラフを取得し、属性
 uv run python scripts/compare_alpha.py    # α（リスク回避度）を変えたルートの比較
 uv run python scripts/run_route.py        # ルートと要注意ポイントを GeoJSON で出力
 uv run python scripts/import_accidents.py # 交通事故データ（2019〜2025年）を DB に取り込む（DB の起動が必要）
+uv run python scripts/assign_accidents.py # 事故を最寄りの交差点・道路区間に割り当てる
 uv run pytest                             # テスト
 ```
 

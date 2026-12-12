@@ -113,9 +113,14 @@ def engine():
 
 @pytest.fixture
 def session(engine):
-    """テストごとの Session。終わったら accidents を空にして、他のテストに影響しないようにする。"""
+    """テストごとの Session。終わったらテーブルを空にして、他のテストに影響しないようにする。"""
     with Session(engine) as session:
         yield session
         session.rollback()  # 失敗したテストの途中の変更を取り消す
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE accidents RESTART IDENTITY"))
+        # 割り当ては事故を参照しているので、まとめて空にする
+        conn.execute(
+            text(
+                "TRUNCATE accidents, accident_assignments, road_nodes, road_edges RESTART IDENTITY"
+            )
+        )

@@ -38,6 +38,7 @@
 | `test_api.py` | HTTP 経由での応答の形・既定値・400 / 422、県境の GeoJSON | 8 |
 | `test_db.py` | マイグレーション、位置の保存と「◯m 以内」の検索、重複の防止（**Docker の DB が必要**。なければ skip） | 4 |
 | `test_accidents.py` | 度分秒の変換、CSV の1行の読み取り、Shift-JIS の読み取り、上書き保存（最後の1件は DB が必要） | 16 |
+| `test_road_store.py` | 対面通行を1本にまとめる、区間の形、割り当てのルール、道路の登録し直し（後ろの2件は DB が必要） | 5 |
 | `conftest.py` | 共有の fixture（対象エリア内の小さな十字路 `area_graph`、それを県境の代わりの矩形とまとめた `network`、テスト用 DB の `engine`・`session`） | — |
 
 ネットワーク通信を伴う `fetch.py`（OSM からの取得）は自動テストの対象外です。
