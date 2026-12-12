@@ -138,8 +138,8 @@ class RoadEdge(Base):
 class AccidentAssignment(Base):
     """事故1件を、交差点（ノード）か道路区間（エッジ）のどちらか1つに割り当てた結果。
 
-    距離はそのまま記録し、「何 m までを有効とするか」は使う側（集計）で決める
-    （分布を見てから決めるため。設計書 step3 §5.2）。
+    距離の上限（交差点 30m・交差点付近 60m・区間 30m）は、分布を見て決めた（road_store.py）。
+    上限を超えた事故と駐車場などの事故は、この表に入らない。
     """
 
     __tablename__ = "accident_assignments"
@@ -165,3 +165,25 @@ class AccidentAssignment(Base):
     v: Mapped[int | None] = mapped_column(BigInteger)
     key: Mapped[int | None] = mapped_column(SmallInteger)
     distance_m: Mapped[float] = mapped_column(Float)  # 事故の地点から割り当て先までの距離
+
+
+class Spot(Base):
+    """練習シーンの候補地（コンビニの駐車場・広い駐車場）。spots.py で OSM から集める。
+
+    取得し直すたびに全件を入れ替える（OSM の ID は残るが、タグや形は変わりうるため）。
+    """
+
+    __tablename__ = "practice_spots"
+    __table_args__ = (
+        UniqueConstraint("kind", "osm_type", "osm_id", name="uq_practice_spots_osm"),
+        Index("ix_practice_spots_geom", "geom", postgresql_using="gist"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))  # "convenience" または "turnaround"
+    osm_type: Mapped[str] = mapped_column(String(8))  # "node" / "way" / "relation"
+    osm_id: Mapped[int] = mapped_column(BigInteger)
+    name: Mapped[str | None] = mapped_column(String(200))
+    area_m2: Mapped[float | None] = mapped_column(Float)  # 駐車場の面積
+    geom: Mapped[WKBElement] = mapped_column(Geometry("POINT", srid=SRID, spatial_index=False))
+    tags: Mapped[dict[str, Any]] = mapped_column(JSONB)  # OSM のタグをまるごと

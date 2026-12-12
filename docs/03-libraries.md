@@ -12,9 +12,10 @@
 | **OSMnx** | 2.2.0 | 直接 | OSM からの道路取得とグラフ化、simplify、GraphML の保存と読み込み、球面上の距離（`great_circle`）と方位角（`calculate_bearing`）の計算 | 1, 3, 4 |
 | **NetworkX** | 3.7 | 直接 | グラフ構造（`MultiDiGraph`）、最短経路探索（`shortest_path` → 双方向ダイクストラ法） | 1〜5 |
 | **NumPy** | 2.5.5 | 直接 | 最寄りノード探索で、全ノードとの距離をまとめて計算する（`np.array`, `np.argmin`） | 3 |
-| **Shapely** | 2.2.0 | 直接 | 県境のポリゴンの中か外かの判定（`covers`, `prepare`）と、画面に送る境界線の簡略化（`simplify`）。道路の曲がった形（`geometry` の `LineString`）も表す | 1, 4, 5, 9 |
+| **Shapely** | 2.2.0 | 直接 | 県境のポリゴンの中か外かの判定（`covers`, `prepare`）と、画面に送る境界線の簡略化（`simplify`）。道路の曲がった形（`geometry` の `LineString`）も表す。駐車場の面積、近くの駐車場の検索（`STRtree`） | 1, 4, 5, 9, 14 |
 | **GeoPandas / pandas** | 1.2.1 / 3.1.2 | 直接 / 間接 | 県境の GeoJSON の保存と読み込み（`read_file`）。OSMnx もグラフを作るときに内部で使う | 1 |
-| **requests** | 2.34.2 | 間接 | OSMnx が Overpass API と HTTP 通信するときに使う | 1 |
+| **requests** | 2.34.2 | 直接 | Overpass API との HTTP 通信（練習シーンの候補地の取得）。OSMnx も内部で使う | 1, 14 |
+| **pyproj** | 3.8.0 | 直接 | 緯度経度を平面直角座標系（メートル）に変換し、駐車場の面積と距離を測る | 14 |
 | **FastAPI** | 0.168.0 | 直接 | Web API。型ヒントからリクエストの検証と API の説明ページ（`/docs`）を自動で作る | 9 |
 | **uvicorn** | 0.56.0 | 直接（起動コマンド） | FastAPI のアプリを動かすサーバー | 9 |
 | **Pydantic / Starlette** | — | 間接 | FastAPI が内部で使う（Pydantic：値の検証、Starlette：HTTP の処理） | 9 |
@@ -47,7 +48,7 @@
 | ツール | 用途 |
 |---|---|
 | **uv** | Python のバージョン管理・仮想環境・依存関係の管理（`uv sync`, `uv run`） |
-| **pytest** | テスト（139件。`db` の印が付いた8件は Docker の DB が必要） |
+| **pytest** | テスト（152件。`db` の印が付いた9件は Docker の DB が必要） |
 | **Docker Compose** | DB（PostgreSQL 17 + PostGIS 3.5、`imresamu/postgis`）と backend の起動 |
 | **httpx2** | FastAPI の `TestClient` が内部で使う HTTP クライアント（テストのときだけ） |
 | **ruff** | lint とフォーマット |
@@ -90,7 +91,7 @@
 
 | サービス | 用途 | 注意点 |
 |---|---|---|
-| **Overpass API** | OSM データの取得（機能1） | 無料の公共サービス。負荷をかけないよう、初回だけ取得してキャッシュする |
+| **Overpass API** | OSM データの取得（機能1、14） | 無料の公共サービス。負荷をかけないよう、初回だけ取得してキャッシュする |
 | **OpenStreetMap タイルサーバー** | 地図の背景画像（機能7） | 帰属表示（© OpenStreetMap contributors）が必須。大量アクセスは利用規約で制限されている |
 
 ## 動作確認でのみ使ったもの（リポジトリには含まない）

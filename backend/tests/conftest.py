@@ -121,11 +121,8 @@ def session(engine):
         session.rollback()  # 失敗したテストの途中の変更を取り消す
     with engine.begin() as conn:
         # 割り当ては事故を参照しているので、まとめて空にする
-        conn.execute(
-            text(
-                "TRUNCATE accidents, accident_assignments, road_nodes, road_edges RESTART IDENTITY"
-            )
-        )
+        tables = "accidents, accident_assignments, road_nodes, road_edges, practice_spots"
+        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY"))
 
 
 def add_accident(

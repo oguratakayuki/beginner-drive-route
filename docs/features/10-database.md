@@ -4,7 +4,7 @@
 |---|---|
 | ファイル | [`compose.yaml`](../../compose.yaml), [`Dockerfile`](../../backend/Dockerfile), [`db.py`](../../backend/src/saferoute/db.py), [`alembic.ini`](../../backend/alembic.ini), [`migrations/`](../../backend/migrations/env.py) |
 | 入力 | 環境変数 `DATABASE_URL`（省略時は `localhost:5432` の `saferoute`） |
-| 出力 | PostgreSQL 17 + PostGIS 3.5 の DB と、その中のテーブル（`accidents`、`road_nodes`、`road_edges`、`accident_assignments`） |
+| 出力 | PostgreSQL 17 + PostGIS 3.5 の DB と、その中のテーブル（`accidents`、`road_nodes`、`road_edges`、`accident_assignments`、`practice_spots`） |
 | 主なライブラリ | SQLAlchemy 2.1, GeoAlchemy2, Alembic, psycopg 3 |
 
 ## 目的
