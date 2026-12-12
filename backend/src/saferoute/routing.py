@@ -10,6 +10,7 @@ junction_penalty_m は行き先の交差点の事故の多さ（scoring/score.py
 前提: グラフには scoring.score_graph で risk が付与済みであること。
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -110,23 +111,38 @@ def _cheapest_parallel_edge(
     return key, graph[u][v][key]
 
 
-def find_route(graph: nx.MultiDiGraph, origin: int, destination: int, alpha: float) -> Route:
-    """α を指定して origin → destination のルートを探索する。"""
+# 戻り値の型 Callable[[引数の型...], 戻り値の型] は「関数」を表す（Ruby の Proc / lambda）。
+def cost_function(alpha: float) -> Callable[[int, int, dict[int, dict[str, Any]]], float]:
+    """NetworkX の探索関数に渡す「重み関数」を作る。
 
-    # NetworkX に渡す重み関数。MultiDiGraph では第3引数に
-    # {key: 属性辞書} が渡されるので、並行区間のうち最小コストを返す。
-    # この関数は外側の引数 alpha を参照している
-    # （クロージャ。Ruby のブロックが外の変数を見られるのと同じ）。
+    MultiDiGraph では第3引数に {key: 属性辞書} が渡されるので、並行区間のうち最小コストを返す。
+    返す関数は外側の引数 alpha を覚えている
+    （クロージャ。Ruby のブロックが外の変数を見られるのと同じ）。
+    経由地の選択（waypoints.py）でも同じコストで探索するため、関数として切り出している。
+    """
+
     def weight(u: int, v: int, parallel_edges: dict[int, dict[str, Any]]) -> float:
         # min(式 for e in ...) はジェネレータ式。リストを作らずに順に値を出して最小を取る。
         # Ruby の parallel_edges.values.map { |e| edge_cost(e, alpha) }.min と同じ結果。
         return min(edge_cost(e, alpha) for e in parallel_edges.values())
 
-    # 関数そのもの（weight）を引数として渡せる。
+    return weight
+
+
+def find_route(graph: nx.MultiDiGraph, origin: int, destination: int, alpha: float) -> Route:
+    """α を指定して origin → destination のルートを探索する。"""
+    # 関数そのもの（重み関数）を引数として渡せる。
     # NetworkX はエッジを調べるたびに weight(u, v, 辞書) を呼ぶ。
     # Ruby で言えば method(:weight) や lambda を渡すイメージ。
-    nodes = nx.shortest_path(graph, origin, destination, weight=weight)
+    nodes = nx.shortest_path(graph, origin, destination, weight=cost_function(alpha))
+    return route_from_nodes(graph, nodes, alpha)
 
+
+def route_from_nodes(graph: nx.MultiDiGraph, nodes: list[int], alpha: float) -> Route:
+    """通るノードの列から、通った区間を特定し、距離などを集計して Route にする。
+
+    経由地を通るルート（区間ごとに探索してつないだノードの列）にも使う。
+    """
     edges: list[EdgeKey] = []
     # a = b = c = 0.0 は3つの変数をまとめて 0.0 で初期化する（数値は変更不可なので共有しても安全）。
     length = risk_length = high_risk_length = 0.0

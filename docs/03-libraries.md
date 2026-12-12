@@ -10,7 +10,7 @@
 | ライブラリ | バージョン | 直接/間接 | 用途 | 使う機能 |
 |---|---|---|---|---|
 | **OSMnx** | 2.2.0 | 直接 | OSM からの道路取得とグラフ化、simplify、GraphML の保存と読み込み、球面上の距離（`great_circle`）と方位角（`calculate_bearing`）の計算 | 1, 3, 4 |
-| **NetworkX** | 3.7 | 直接 | グラフ構造（`MultiDiGraph`）、最短経路探索（`shortest_path` → 双方向ダイクストラ法） | 1〜5 |
+| **NetworkX** | 3.7 | 直接 | グラフ構造（`MultiDiGraph`）、最短経路探索（`shortest_path` → 双方向ダイクストラ法）、1つの始点から全ノードへのコスト（`single_source_dijkstra_path_length`）、逆向きのビュー（`reverse`） | 1〜5, 15 |
 | **NumPy** | 2.5.5 | 直接 | 最寄りノード探索で、全ノードとの距離をまとめて計算する（`np.array`, `np.argmin`） | 3 |
 | **Shapely** | 2.2.0 | 直接 | 県境のポリゴンの中か外かの判定（`covers`, `prepare`）と、画面に送る境界線の簡略化（`simplify`）。道路の曲がった形（`geometry` の `LineString`）も表す。駐車場の面積、近くの駐車場の検索（`STRtree`） | 1, 4, 5, 9, 14 |
 | **GeoPandas / pandas** | 1.2.1 / 3.1.2 | 直接 / 間接 | 県境の GeoJSON の保存と読み込み（`read_file`）。OSMnx もグラフを作るときに内部で使う | 1 |
@@ -48,7 +48,7 @@
 | ツール | 用途 |
 |---|---|
 | **uv** | Python のバージョン管理・仮想環境・依存関係の管理（`uv sync`, `uv run`） |
-| **pytest** | テスト（152件。`db` の印が付いた9件は Docker の DB が必要） |
+| **pytest** | テスト（159件。`db` の印が付いた10件は Docker の DB が必要） |
 | **Docker Compose** | DB（PostgreSQL 17 + PostGIS 3.5、`imresamu/postgis`）と backend の起動 |
 | **httpx2** | FastAPI の `TestClient` が内部で使う HTTP クライアント（テストのときだけ） |
 | **ruff** | lint とフォーマット |

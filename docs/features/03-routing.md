@@ -39,6 +39,8 @@ find_route(origin, dest, α)
 
 ## 主要なコード
 
+`find_route` は、重み関数を作る `cost_function(α)` と、ノードの列から Route を作る `route_from_nodes` の組み合わせです。経由地の選択（[機能15](15-waypoints.md)）でも、同じコストで探索し、区間をつないだノードの列を集計するために使います。
+
 ### 最寄りの交差点
 
 ```python
