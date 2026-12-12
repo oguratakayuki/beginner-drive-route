@@ -217,6 +217,7 @@ API サーバーが必要になるので、GitHub Pages のような静的ホス
 | **位置の精度** | 記録された座標が、実際の交差点から少しずれている可能性 | 割り当ての距離のしきい値を、分布を見て決めた（交差点の事故の中央値 5.5m、単路 2.4m。[機能12](../features/12-accident-assignment.md)） |
 
 重み（`AccidentFactor` の `weight`）は、データの分布と、ルートへの影響を見てから決める。
+→ **決定**：区間は `AccidentFactor`（重み 0.3）、交差点はコストに足す負担（最大 100m）。平滑化はポアソン・ガンマモデルの経験ベイズ（[機能13](../features/13-accident-risk.md)）。
 
 ### 5.4 データベースと Docker Compose
 
@@ -348,7 +349,7 @@ frontend は今までどおり手元で npm run dev（Vite の proxy の転送�
 6. ✅ Docker Compose（db ＋ backend）、SQLAlchemy・Alembic、最初のマイグレーション（`accidents`）（[機能10](../features/10-database.md)。公式の postgis/postgis は arm64 版がないので imresamu/postgis を使用）
 7. ✅ 取り込み：CSV の読み取り・度分秒の変換・県境での絞り込み ＋ テスト、2019〜2025年を取り込んで件数を確認（**144,368件**。読めない行0、県境の外11。[機能11](../features/11-accident-import.md)）
 8. ✅ 割り当て：`road_edges` の登録、交差点・区間への割り当て、距離の分布を見てしきい値を決める（交差点 75,700件・区間 58,356件・なし 10,312件。[機能12](../features/12-accident-assignment.md)）
-9. 平滑化と `AccidentFactor`、ルートへの影響の比較、ポップアップへの件数の表示、出典の表示
+9. ✅ 平滑化と `AccidentFactor`、ルートへの影響の比較、ポップアップへの件数の表示、出典の表示（重み 0.3・交差点の負担 100m。六本松→天神で通る場所の事故 263件 → 114件。[機能13](../features/13-accident-risk.md)）
 
 ### 3c 練習シーン
 10. OSM から候補地を取得し、件数と位置を確認

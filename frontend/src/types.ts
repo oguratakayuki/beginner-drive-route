@@ -20,6 +20,8 @@ export type RouteSummary = {
   length_m: number
   mean_risk: number
   high_risk_length_m: number
+  accident_count: number // 通る交差点・区間で記録された事故の合計
+  accident_period: string | null // 事故データの期間（例: "2019〜2025年"）。読み込んでいなければ null
 }
 
 export type RouteSegment = Feature<LineString, RouteSegmentProps>
@@ -29,13 +31,19 @@ export type RouteCollection = FeatureCollection<LineString, RouteSegmentProps> &
 }
 
 /** 要注意ポイントの種別 */
-export type CautionKind = 'sharp_turn' | 'right_turn_major' | 'merge_to_major' | 'complex_junction'
+export type CautionKind =
+  | 'sharp_turn'
+  | 'right_turn_major'
+  | 'merge_to_major'
+  | 'complex_junction'
+  | 'accident_hotspot'
 
 export type CautionProps = {
   layer: 'caution.turn'
   kinds: CautionKind[]
   messages: string[]
   turn_angle_deg: number
+  accident_count: number // この交差点で記録された事故の件数
 }
 
 export type Caution = Feature<Point, CautionProps>

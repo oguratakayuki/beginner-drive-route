@@ -43,6 +43,7 @@
 | 10 | [データベースと開発環境（Docker Compose）](features/10-database.md) | backend |
 | 11 | [交通事故データの取り込み](features/11-accident-import.md) | backend |
 | 12 | [事故の道路への割り当て](features/12-accident-assignment.md) | backend |
+| 13 | [事故件数のスコアへの反映](features/13-accident-risk.md) | backend・frontend |
 
 ## 設計書（design/）
 

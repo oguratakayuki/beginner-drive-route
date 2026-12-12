@@ -276,3 +276,17 @@ class NarrowRoadFactor(RiskFactor):
         if lanes is None or is_oneway(edge) or lanes.total > 1:
             return NO_RISK
         return FactorResult(1.0, "対面通行で1車線（すれ違い注意）")
+
+
+class AccidentFactor(RiskFactor):
+    """過去の交通事故が、道路の長さに比べて多い区間（ステップ3b）。
+
+    スコアは accident_risk.apply_accident_counts が平滑化して書き込んだ accident_score。
+    事故データを読み込んでいないグラフ（テストなど）では属性がないので、当てはまらない扱いにする。
+    """
+
+    def evaluate(self, edge: dict[str, Any]) -> FactorResult:
+        score = edge.get("accident_score", 0.0)
+        if score <= 0:
+            return NO_RISK
+        return FactorResult(score, f"この区間の事故 {edge['accident_count']}件")

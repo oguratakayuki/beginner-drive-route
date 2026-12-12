@@ -15,6 +15,7 @@ pytest の書き方は tests/README.md（RSpec との対応表）を参照。
 import pytest
 
 from saferoute.scoring.factors import (
+    AccidentFactor,
     MultiLaneFactor,
     NarrowRoadFactor,
     RoadClassFactor,
@@ -182,3 +183,28 @@ def test_narrow_road_score(edge, expected):
     担保すること: 根拠のない判定をしないこと（車線数が不明な生活道路は「狭い」と決めつけない）。
     """
     assert NarrowRoadFactor(weight=1.0).evaluate(edge).score == expected
+
+
+# ===========================================================================
+# AccidentFactor（事故の多い区間）
+# ===========================================================================
+
+
+def test_accident_factor_uses_smoothed_score():
+    """accident_risk.py が書き込んだスコアをそのまま使い、件数を理由文に出すこと。"""
+    result = AccidentFactor(weight=1.0).evaluate({"accident_score": 0.4, "accident_count": 3})
+
+    assert result.score == 0.4
+    assert result.reason == "この区間の事故 3件"
+
+
+@pytest.mark.parametrize(
+    "edge",
+    [
+        {},  # 事故データを読み込んでいない（テストのグラフや DB なしで起動したとき）
+        {"accident_score": 0.0, "accident_count": 1},  # 長い区間で1件 → 平均以下
+    ],
+)
+def test_accident_factor_without_score_is_no_risk(edge):
+    """スコアがない・0 のときは当てはまらない扱いにすること（理由文も出さない）。"""
+    assert AccidentFactor(weight=1.0).evaluate(edge).reason is None

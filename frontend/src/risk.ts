@@ -2,7 +2,7 @@
  * リスク値の見せ方（色・ラベル）。地図と凡例で同じ定義を使う。
  * しきい値は backend の HIGH_RISK_THRESHOLD（0.7）と preview.geojson の色分けに合わせている。
  */
-import type { CautionKind } from './types'
+import type { CautionKind, CautionProps } from './types'
 
 export type RiskLevel = {
   min: number // この値以上ならこのレベル
@@ -29,4 +29,14 @@ export const CAUTION_KIND_LABEL: Record<CautionKind, string> = {
   right_turn_major: '右折',
   merge_to_major: '合流',
   complex_junction: '複雑な交差点',
+  accident_hotspot: '事故多発',
+}
+
+/**
+ * 要注意ポイントに添える「この交差点の事故 ◯件」。
+ * 「事故の多い交差点」の説明文にはすでに件数が入っているので、そのときは null（重ねて出さない）。
+ */
+export function accidentNote(props: CautionProps): string | null {
+  if (props.accident_count === 0 || props.kinds.includes('accident_hotspot')) return null
+  return `この交差点の事故 ${props.accident_count}件`
 }

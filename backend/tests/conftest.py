@@ -7,6 +7,7 @@ fixture ではない定数（座標）は、parametrize の表で使うために
 """
 
 import os
+from datetime import datetime
 from pathlib import Path
 
 import networkx as nx
@@ -17,8 +18,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from saferoute.accidents import JST
 from saferoute.area import TargetArea
-from saferoute.db import DEFAULT_TEST_DATABASE_URL, make_engine
+from saferoute.db import DEFAULT_TEST_DATABASE_URL, SRID, Accident, make_engine
 from saferoute.scoring import score_graph
 from saferoute.service import RoadNetwork
 
@@ -124,3 +126,26 @@ def session(engine):
                 "TRUNCATE accidents, accident_assignments, road_nodes, road_edges RESTART IDENTITY"
             )
         )
+
+
+def add_accident(
+    session, report_no: str, road_shape: str, lat: float, lon: float, year: int = 2025
+) -> int:
+    """テスト用の事故を1件登録し、その ID を返す。位置と道路形状以外は固定の値。"""
+    accident = Accident(
+        year=year,
+        pref_code="90",
+        station_code="101",
+        report_no=report_no,
+        occurred_at=datetime(year, 1, 1, 12, 0, tzinfo=JST),
+        severity=2,
+        deaths=0,
+        injuries=1,
+        road_shape=road_shape,
+        accident_type="21",
+        geom=f"SRID={SRID};POINT({lon} {lat})",  # 文字列（EWKT）でも渡せる。(経度 緯度) の順
+        raw={},
+    )
+    session.add(accident)
+    session.flush()  # flush で INSERT を実行し、ID を確定させる（commit はまだしない）
+    return accident.id

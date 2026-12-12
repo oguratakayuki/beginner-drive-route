@@ -63,3 +63,20 @@ def test_score_graph_writes_attributes_to_every_edge():
     # 代表して1本の値も確かめる: 生活道路 0.3 + 対面1車線 0.2×1.0 = 0.5
     # graph.edges[1, 2, 0] は「1→2 の0本目のエッジ」の属性辞書。
     assert graph.edges[1, 2, 0]["risk"] == pytest.approx(0.5)
+
+
+def test_score_graph_writes_junction_penalty_from_destination_node():
+    """各エッジの junction_penalty_m が「行き先の交差点のスコア × 負担の m」になること。
+
+    担保すること: 交差点の負担を、その交差点に入るエッジに付けていること（出るエッジではない）。
+    """
+    g = nx.MultiDiGraph()
+    g.add_node(1, accident_score=0.0)
+    g.add_node(2, accident_score=0.5)
+    g.add_edge(1, 2, highway="residential", length=100.0)
+    g.add_edge(2, 1, highway="residential", length=100.0)
+
+    score_graph(g, junction_penalty_m=100.0)
+
+    assert g.edges[1, 2, 0]["junction_penalty_m"] == 50.0  # 2 に入る
+    assert g.edges[2, 1, 0]["junction_penalty_m"] == 0.0  # 1 に入る

@@ -83,6 +83,9 @@ def route_to_geojson(graph: nx.MultiDiGraph, route: Route) -> GeoJSON:
             "length_m": round(route.length_m, 1),
             "mean_risk": round(route.mean_risk, 2),
             "high_risk_length_m": round(route.high_risk_length_m, 1),
+            "accident_count": route.accident_count,
+            # 事故データの期間（例: '2019〜2025年'）。読み込んでいなければ None（JSON の null）
+            "accident_period": graph.graph.get("accident_period"),
         },
         "features": features,
     }
@@ -105,6 +108,7 @@ def cautions_to_geojson(cautions: list[Caution]) -> GeoJSON:
                 "kinds": c.kinds,
                 "messages": c.messages,
                 "turn_angle_deg": c.turn_angle_deg,
+                "accident_count": c.accident_count,
             },
         }
         for c in cautions

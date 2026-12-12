@@ -25,6 +25,9 @@ from saferoute.scoring.factors import ROAD_CLASS_LABEL, as_list, base_highway, r
 TURN_MIN_DEG = 45  # これ未満の方向変化は「道なり」とみなし、曲がったと扱わない
 SHARP_TURN_DEG = 120  # これ以上は鋭角の曲がり角
 COMPLEX_JUNCTION_STREETS = 5  # 接続道路数がこれ以上なら五差路以上の複雑な交差点
+# 事故のスコア（accident_risk.py で平滑化した 0〜1）がこれ以上なら「事故の多い交差点」。
+# 県全域のデータでは、7年で3件以上の交差点がこれに当たる（約9,000か所。全体の4%）。
+ACCIDENT_HOTSPOT_SCORE = 0.5
 
 # ---------------------------------------------------------------------------
 # 1. 角度の計算
@@ -165,6 +168,9 @@ class JunctionContext:
     out_road: Road  # 退出する道路
     major_road: Road  # その交差点に接続する道路のうち最も大きいもの
     street_count: int  # 交差点に接続する道路の数
+    # 事故データ（読み込んでいなければ 0）。既定値があるので、テストでは省略できる
+    accident_count: int = 0
+    accident_score: float = 0.0
 
 
 def judge(ctx: JunctionContext) -> list[tuple[str, str]]:
@@ -193,6 +199,10 @@ def judge(ctx: JunctionContext) -> list[tuple[str, str]]:
     if ctx.street_count >= COMPLEX_JUNCTION_STREETS:
         found.append(("complex_junction", f"{ctx.street_count}方向に分かれる交差点"))
 
+    # 曲がらずに直進する交差点でも、事故が多ければ知らせる
+    if ctx.accident_score >= ACCIDENT_HOTSPOT_SCORE:
+        found.append(("accident_hotspot", f"事故の多い交差点（{ctx.accident_count}件）"))
+
     return found
 
 
@@ -214,6 +224,7 @@ class Caution:
     # （`= []` だと全インスタンスで同じリストを共有してしまうため、dataclass では禁止されている）。
     kinds: list[str] = field(default_factory=list)
     messages: list[str] = field(default_factory=list)
+    accident_count: int = 0  # この交差点で記録された事故の件数
 
 
 def _major_road_at(graph: nx.MultiDiGraph, node: int) -> Road:
@@ -244,6 +255,8 @@ def find_cautions(graph: nx.MultiDiGraph, route: Route) -> list[Caution]:
             out_road=graph.edges[edge_out],
             major_road=_major_road_at(graph, node),
             street_count=graph.nodes[node].get("street_count", 0),
+            accident_count=graph.nodes[node].get("accident_count", 0),
+            accident_score=graph.nodes[node].get("accident_score", 0.0),
         )
         found = judge(ctx)
         if not found:  # 当てはまる種別がなければ（空リストは偽）、この地点は飛ばす
@@ -261,6 +274,7 @@ def find_cautions(graph: nx.MultiDiGraph, route: Route) -> list[Caution]:
                 # Ruby の found.map { |kind, _| kind } / found.map { |_, message| message }。
                 kinds=[kind for kind, _ in found],
                 messages=[message for _, message in found],
+                accident_count=ctx.accident_count,
             )
         )
     return cautions

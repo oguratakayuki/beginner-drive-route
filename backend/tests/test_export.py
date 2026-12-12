@@ -60,6 +60,9 @@ def test_route_to_geojson():
     # Python の round は「ちょうど真ん中のときは偶数側に丸める」方式（銀行丸め）のため。
     # 表示用の値なので、この差は問題にしていない。
     assert data["metadata"]["length_m"] == 93.2
+    # 事故データを読み込んでいないグラフでは、件数 0・期間なし（JSON では null）
+    assert data["metadata"]["accident_count"] == 0
+    assert data["metadata"]["accident_period"] is None
     feature = data["features"][0]
     assert feature["geometry"] == {
         "type": "LineString",
@@ -88,11 +91,13 @@ def test_cautions_to_geojson():
         turn_angle_deg=91,
         kinds=["right_turn_major"],
         messages=["右折：明治通り（片側2車線）の交差点"],
+        accident_count=2,
     )
     feature = cautions_to_geojson([caution])["features"][0]
     assert feature["geometry"] == {"type": "Point", "coordinates": [130.39, 33.58]}  # [経度, 緯度]
     assert feature["properties"]["layer"] == "caution.turn"
     assert feature["properties"]["kinds"] == ["right_turn_major"]
+    assert feature["properties"]["accident_count"] == 2
 
 
 # tmp_path は pytest が用意する一時ディレクトリ（Path 型）。テストが終わると自動で片付く。

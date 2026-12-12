@@ -309,3 +309,18 @@ def test_find_cautions_on_crossroad():
     assert cautions[0].node == 2
     assert cautions[0].turn_angle_deg == 90  # 北 → 東 で右へ90°
     assert cautions[0].kinds == ["right_turn_major", "merge_to_major"]
+
+
+def test_accident_hotspot_even_when_going_straight():
+    """直進でも、事故のスコアが 0.5 以上の交差点は accident_hotspot になること。
+
+    担保すること: 曲がらない交差点でも、事故の多い場所を見逃さないこと。
+    """
+    found = judge(ctx(accident_count=7, accident_score=0.8))
+
+    assert found == [("accident_hotspot", "事故の多い交差点（7件）")]
+
+
+def test_few_accidents_are_not_hotspot():
+    """事故があってもスコアが低い（7年で1〜2件）交差点は、要注意ポイントにしないこと。"""
+    assert kinds(ctx(accident_count=2, accident_score=0.45)) == []

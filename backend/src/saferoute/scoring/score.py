@@ -3,8 +3,9 @@
     risk(edge) = min(1, Σ weight_i × score_i(edge))
 
 付与する属性:
-  risk    : 0〜1 の float
-  reasons : 当てはまったリスク要因の理由文（list[str]）
+  risk               : 0〜1 の float
+  reasons            : 当てはまったリスク要因の理由文（list[str]）
+  junction_penalty_m : 行き先の交差点を通る負担（メートル相当。事故の多い交差点ほど大きい）
 """
 
 from typing import Any
@@ -13,6 +14,7 @@ import networkx as nx
 
 # 丸括弧で囲むと、import する名前を複数行に分けて書ける。
 from saferoute.scoring.factors import (
+    AccidentFactor,
     MultiLaneFactor,
     NarrowRoadFactor,
     RiskFactor,
@@ -24,12 +26,21 @@ from saferoute.scoring.factors import (
 # - 車線数系は道路種別への「上乗せ」として小さめにする（仮説値）。
 #   例: 片側2車線の主要地方道 = 0.8 + 0.2×0.5 = 0.9
 #       対面1車線の生活道路   = 0.3 + 0.2×1.0 = 0.5（県道と同程度）
+# - 事故（区間）は 0.3。下の交差点の負担 100m と組み合わせて、ルートへの影響を見て決めた
+#   （scripts/compare_accidents.py）。六本松→天神では、距離がほぼ同じまま、通る場所の事故件数が
+#   263件 → 114件に減った。これより重くしても、遠回りが増えるわりに件数は減らなかった。
 # 変数名の後の `: list[RiskFactor]` は変数の型ヒント（実行時には影響しない）。
 DEFAULT_FACTORS: list[RiskFactor] = [
     RoadClassFactor(weight=1.0),
     MultiLaneFactor(weight=0.2),
     NarrowRoadFactor(weight=0.2),
+    AccidentFactor(weight=0.3),
 ]
+
+# 事故の多い交差点（accident_score = 1）を通る負担を、何 m 余分に走るのと同じとみなすか。
+# 交差点は長さがないので、区間のように「長さ × リスク」では表せない。そこで routing の
+# コストに α × この値 × スコア を足す（α=2 なら、最も事故の多い交差点は 200m の遠回りと同じ）。
+JUNCTION_PENALTY_M = 100.0
 
 
 # 【Python の落とし穴】デフォルト引数（factors=DEFAULT_FACTORS）は、関数を定義した時に
@@ -56,7 +67,9 @@ def score_edge(
 
 
 def score_graph(
-    graph: nx.MultiDiGraph, factors: list[RiskFactor] = DEFAULT_FACTORS
+    graph: nx.MultiDiGraph,
+    factors: list[RiskFactor] = DEFAULT_FACTORS,
+    junction_penalty_m: float = JUNCTION_PENALTY_M,
 ) -> nx.MultiDiGraph:
     """グラフの全エッジに risk と reasons を書き込んで返す（グラフ自体を変更する）。"""
     # graph.edges(keys=True, data=True) は (始点, 終点, キー, 属性辞書) の4つ組を順に返す。
@@ -65,7 +78,9 @@ def score_graph(
     #
     # edge は NetworkX が持っている属性辞書そのもの（コピーではない）なので、
     # edge["risk"] = ... と書き込むとグラフ本体が変わる。
-    for _u, _v, _key, edge in graph.edges(keys=True, data=True):
+    for _u, v, _key, edge in graph.edges(keys=True, data=True):
         # 左辺に2つ並べると、戻り値のタプルを分解して代入する（Ruby の多重代入 a, b = ...）。
         edge["risk"], edge["reasons"] = score_edge(edge, factors)
+        # 行き先の交差点 v の事故スコア（事故データがなければ 0）
+        edge["junction_penalty_m"] = junction_penalty_m * graph.nodes[v].get("accident_score", 0.0)
     return graph

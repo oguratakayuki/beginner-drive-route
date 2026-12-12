@@ -3,8 +3,8 @@
  */
 import type { PickTarget } from '../App'
 import type { RouteData } from '../data'
-import { BASELINE_COLOR, CAUTION_COLOR, CAUTION_KIND_LABEL, RISK_LEVELS } from '../risk'
-import type { CautionCollection, RouteSummary } from '../types'
+import { accidentNote, BASELINE_COLOR, CAUTION_COLOR, CAUTION_KIND_LABEL, RISK_LEVELS } from '../risk'
+import type { Caution, CautionCollection, RouteSummary } from '../types'
 
 type Props = {
   data: RouteData | null
@@ -99,7 +99,17 @@ export function SidePanel({
       <footer>
         地図・道路データ © OpenStreetMap contributors（ODbL）
         <br />
-        リスク評価は道路種別・車線数による目安です。実際の運転では周囲の状況を優先してください。
+        出典：警察庁「
+        <a
+          href="https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html"
+          target="_blank"
+          rel="noreferrer"
+        >
+          交通事故統計情報のオープンデータ
+        </a>
+        」を加工して作成
+        <br />
+        リスク評価は道路種別・車線数・過去の事故件数による目安です。実際の運転では周囲の状況を優先してください。
       </footer>
     </aside>
   )
@@ -156,8 +166,21 @@ function RouteDetails({
               <td>{summary.high_risk_length_m.toFixed(0)}m</td>
               <td>{baselineSummary.high_risk_length_m.toFixed(0)}m</td>
             </tr>
+            {/* 事故データを読み込めていない（period が null）ときは行ごと出さない */}
+            {summary.accident_period && (
+              <tr>
+                <th>事故の記録</th>
+                <td>{summary.accident_count}件</td>
+                <td>{baselineSummary.accident_count}件</td>
+              </tr>
+            )}
           </tbody>
         </table>
+        {summary.accident_period && (
+          <p className="note">
+            事故の記録：通る交差点・道路区間で {summary.accident_period} に起きた人身事故の件数
+          </p>
+        )}
         <label className="toggle">
           <input
             type="checkbox"
@@ -206,6 +229,7 @@ function RouteDetails({
                     {message}
                   </span>
                 ))}
+                <AccidentNote caution={caution} />
               </button>
             </li>
           ))}
@@ -213,6 +237,12 @@ function RouteDetails({
       </section>
     </>
   )
+}
+
+/** 「この交差点の事故 ◯件」の1行（出すものがなければ何も描かない） */
+function AccidentNote({ caution }: { caution: Caution }) {
+  const note = accidentNote(caution.properties)
+  return note && <span className="message">{note}</span>
 }
 
 function formatKm(meters: number): string {

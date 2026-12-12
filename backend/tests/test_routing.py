@@ -107,3 +107,23 @@ def test_node_index_returns_node_and_distance(graph):
     # pytest.approx は「ほぼ等しい」を確かめる（浮動小数点の誤差を許す）。
     # RSpec の be_within(1).of(111) に相当。
     assert nearest.distance_m == pytest.approx(111, abs=1)
+
+
+def test_junction_penalty_avoids_accident_hotspot(graph):
+    """行き先の交差点の負担（junction_penalty_m）がコストに足され、遠回りを選ぶことがあること。
+
+    直進の 1→2 のリスクを 0.3 にそろえてから、直進の道だけに「事故の多い交差点を通る負担」
+    150m を付ける。α=1 のとき:
+      直進: 100 × (1 + 0.3) + 1 × 150 = 280
+      迂回:  80 × (1 + 0.3) × 2本   = 208  → 迂回
+    α=0（最短経路）では負担を無視するので、直進のまま。
+    通る場所の事故件数（accident_count）も、交差点と区間の合計で集計されることを確かめる。
+    """
+    graph.edges[1, 2, 0].update(risk=0.3, junction_penalty_m=150.0)
+    graph.edges[1, 3, 0]["accident_count"] = 2
+    graph.nodes[3]["accident_count"] = 4
+
+    assert find_route(graph, 1, 2, alpha=0).nodes == [1, 2]
+    detour = find_route(graph, 1, 2, alpha=1)
+    assert detour.nodes == [1, 3, 2]
+    assert detour.accident_count == 2 + 4

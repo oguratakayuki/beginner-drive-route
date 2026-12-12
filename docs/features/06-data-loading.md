@@ -44,7 +44,12 @@ export type RouteCollection = FeatureCollection<LineString, RouteSegmentProps> &
   metadata: RouteSummary
 }
 
-export type CautionKind = 'sharp_turn' | 'right_turn_major' | 'merge_to_major' | 'complex_junction'
+export type CautionKind =
+  | 'sharp_turn'
+  | 'right_turn_major'
+  | 'merge_to_major'
+  | 'complex_junction'
+  | 'accident_hotspot'
 ```
 
 - GeoJSON の基本の型（`FeatureCollection`, `LineString` など）は `@types/geojson` を使い、`properties` の中身だけを自分で定義しています。

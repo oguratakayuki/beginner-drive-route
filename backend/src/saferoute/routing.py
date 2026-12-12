@@ -1,8 +1,10 @@
 """リスクを考慮した最短経路探索（設計書 §4.2）。
 
-    cost(edge) = length_m × (1 + α × risk(edge))
+    cost(edge) = length_m × (1 + α × risk(edge)) + α × junction_penalty_m(edge)
 
 α（リスク回避度）は「risk=1 の道を何倍の距離に感じるか」を決める。
+junction_penalty_m は行き先の交差点の事故の多さ（scoring/score.py）。
+交差点は長さがないので、掛け算ではなく足し算にする。
 α=0 なら通常の最短経路（距離だけ）になり、比較のベースラインになる。
 
 前提: グラフには scoring.score_graph で risk が付与済みであること。
@@ -41,11 +43,13 @@ class Route:
     length_m: float  # 総距離
     mean_risk: float  # 距離で重み付けした平均リスク
     high_risk_length_m: float  # risk ≥ HIGH_RISK_THRESHOLD の道を走る距離
+    accident_count: int  # 通る交差点・区間で記録された事故の合計（事故データがなければ 0）
 
 
 def edge_cost(edge: dict[str, Any], alpha: float) -> float:
     """1本の道路区間のコスト（メートル相当）。"""
-    return edge["length"] * (1 + alpha * edge["risk"])
+    # .get(キー, 既定値)：事故データを読み込んでいないグラフでは属性がないので 0 とみなす
+    return edge["length"] * (1 + alpha * edge["risk"]) + alpha * edge.get("junction_penalty_m", 0.0)
 
 
 @dataclass(frozen=True)
@@ -126,6 +130,8 @@ def find_route(graph: nx.MultiDiGraph, origin: int, destination: int, alpha: flo
     edges: list[EdgeKey] = []
     # a = b = c = 0.0 は3つの変数をまとめて 0.0 で初期化する（数値は変更不可なので共有しても安全）。
     length = risk_length = high_risk_length = 0.0
+    # 通る交差点の事故（sum に式を渡すと、その合計。Ruby の nodes.sum { |n| ... }）
+    accident_count = sum(graph.nodes[n].get("accident_count", 0) for n in nodes)
     # 隣り合う2ノードを順に取り出す。Ruby の nodes.each_cons(2) { |u, v| ... } と同じ。
     #   nodes[:-1] … 最後の要素を除いたリスト（スライス。Ruby の nodes[0...-1]）
     #   nodes[1:]  … 先頭の要素を除いたリスト（Ruby の nodes[1..]）
@@ -139,6 +145,7 @@ def find_route(graph: nx.MultiDiGraph, origin: int, destination: int, alpha: flo
         risk_length += edge["length"] * edge["risk"]
         if edge["risk"] >= HIGH_RISK_THRESHOLD:
             high_risk_length += edge["length"]
+        accident_count += edge.get("accident_count", 0)
 
     return Route(
         alpha=alpha,
@@ -148,4 +155,5 @@ def find_route(graph: nx.MultiDiGraph, origin: int, destination: int, alpha: flo
         # 出発地と目的地が同じ（距離0）だと 0 で割ってしまうので、そのときは 0.0 にする。
         mean_risk=risk_length / length if length > 0 else 0.0,
         high_risk_length_m=high_risk_length,
+        accident_count=accident_count,
     )

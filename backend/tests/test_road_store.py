@@ -13,16 +13,15 @@
 グラフは tests/conftest.py の area_graph（小さな十字路）を使う。
 """
 
-from datetime import datetime
-
 import networkx as nx
 import pytest
 from shapely.geometry import LineString
 from sqlalchemy import select
 
-from saferoute.accidents import JST
-from saferoute.db import SRID, Accident, AccidentAssignment
+from saferoute.db import AccidentAssignment
 from saferoute.road_store import assign_accidents, edge_line, load_roads, undirected_edges
+
+from conftest import add_accident
 
 # ===========================================================================
 # 純粋な関数（DB なし）
@@ -68,27 +67,6 @@ def test_edge_line_uses_geometry_when_present():
 # ===========================================================================
 # 割り当て（Docker の DB が必要）
 # ===========================================================================
-
-
-def add_accident(session, report_no: str, road_shape: str, lat: float, lon: float) -> int:
-    """テスト用の事故を1件登録し、その ID を返す。位置と道路形状以外は固定の値。"""
-    accident = Accident(
-        year=2025,
-        pref_code="90",
-        station_code="101",
-        report_no=report_no,
-        occurred_at=datetime(2025, 1, 1, 12, 0, tzinfo=JST),
-        severity=2,
-        deaths=0,
-        injuries=1,
-        road_shape=road_shape,
-        accident_type="21",
-        geom=f"SRID={SRID};POINT({lon} {lat})",  # 文字列（EWKT）でも渡せる。(経度 緯度) の順
-        raw={},
-    )
-    session.add(accident)
-    session.flush()  # flush で INSERT を実行し、ID を確定させる（commit はまだしない）
-    return accident.id
 
 
 @pytest.mark.db

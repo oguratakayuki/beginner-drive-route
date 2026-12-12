@@ -4,7 +4,7 @@
 |---|---|
 | ファイル | [`scoring/factors.py`](../../backend/src/saferoute/scoring/factors.py), [`scoring/score.py`](../../backend/src/saferoute/scoring/score.py) |
 | 入力 | 道路グラフ（[1](01-fetch.md) の出力） |
-| 出力 | 同じグラフの全エッジに `risk`（0〜1）と `reasons`（理由文のリスト）を追加 |
+| 出力 | 同じグラフの全エッジに `risk`（0〜1）、`reasons`（理由文のリスト）、`junction_penalty_m`（行き先の交差点の負担）を追加 |
 | 主なライブラリ | NetworkX（エッジの走査のみ）。計算はすべて自作 |
 
 ## 目的
@@ -23,6 +23,9 @@ $$
 | `RoadClassFactor` | trunk 1.0 / primary 0.8 / secondary 0.5 / tertiary 0.2 / 生活道路 0.3 | 1.0 | 幹線道路は速度・交通量が多く、車線変更や合流の判断が多い。生活道路も、狭さや歩行者とのすれ違いがあるので 0 にはしない |
 | `MultiLaneFactor` | 片側1車線 → 0 / 2車線 → 0.5 / 3車線以上 → 1.0 | 0.2 | 車線変更・右折レーンへの移動が必要 |
 | `NarrowRoadFactor` | 対面通行で合計1車線 → 1 | 0.2 | すれ違いで寄せる・待つ判断が必要 |
+| `AccidentFactor` | 区間の事故件数を平滑化したスコア（0〜1） | 0.3 | 過去の事故が長さのわりに多い区間（[機能13](13-accident-risk.md)） |
+
+交差点の事故は、区間の `risk` ではなく `junction_penalty_m`（100m × 交差点のスコア）としてエッジに書き込み、ルートのコストに足します（[機能13](13-accident-risk.md)）。
 
 式の数学的な意味（重みベクトルとの内積）と数値例は [数学的な処理 §1](../05-math.md) を参照してください。
 
@@ -68,6 +71,7 @@ DEFAULT_FACTORS: list[RiskFactor] = [
     RoadClassFactor(weight=1.0),
     MultiLaneFactor(weight=0.2),
     NarrowRoadFactor(weight=0.2),
+    AccidentFactor(weight=0.3),
 ]
 
 def score_edge(edge, factors=DEFAULT_FACTORS) -> tuple[float, list[str]]:

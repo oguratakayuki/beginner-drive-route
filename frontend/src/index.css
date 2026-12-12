@@ -190,6 +190,12 @@ body,
   font-size: 13px;
 }
 
+.note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .side-panel footer {
   border-top: 1px solid var(--border);
   padding-top: 12px;

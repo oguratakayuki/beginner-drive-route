@@ -17,7 +17,7 @@ import {
 } from 'react-leaflet'
 import type { AreaOutline, RouteData } from '../data'
 import { boundsOf, type LatLng, roundLatLng, toLatLng } from '../geo'
-import { BASELINE_COLOR, CAUTION_COLOR, CAUTION_KIND_LABEL, riskLevel } from '../risk'
+import { accidentNote, BASELINE_COLOR, CAUTION_COLOR, CAUTION_KIND_LABEL, riskLevel } from '../risk'
 import type { Caution, RouteSegment } from '../types'
 
 type Props = {
@@ -162,6 +162,7 @@ function CautionMarker({
   onClick: () => void
 }) {
   const { kinds, messages } = caution.properties
+  const note = accidentNote(caution.properties)
   return (
     <CircleMarker
       center={toLatLng(caution.geometry.coordinates)}
@@ -181,6 +182,7 @@ function CautionMarker({
           {messages.map((message) => (
             <li key={message}>{message}</li>
           ))}
+          {note && <li>{note}</li>}
         </ul>
       </Popup>
     </CircleMarker>

@@ -14,6 +14,8 @@ flowchart LR
         F11[11. 事故データ取り込み] --> F10[("10. DB<br/>PostgreSQL + PostGIS")]
         F1 -. "道路の写し" .-> F12[12. 事故の割り当て]
         F10 <--> F12
+        F12 -. "件数" .-> F13[13. 事故件数の反映]
+        F13 --> F2
     end
     subgraph frontend["frontend（React + TypeScript）"]
         F6[6. データ読み込み] --> F7[7. 地図表示]
@@ -44,6 +46,7 @@ flowchart LR
 | 10 | [データベースと開発環境](features/10-database.md) | Docker Compose で DB（PostgreSQL + PostGIS）と backend を起動する。テーブルは Alembic のマイグレーションで作る。記録・集計するデータ（事故データなど）の置き場所 | `DATABASE_URL` → テーブル `accidents` | `compose.yaml`, `db.py`, `migrations/` |
 | 11 | [交通事故データの取り込み](features/11-accident-import.md) | 警察庁のオープンデータ（2019〜2025年）から福岡県の事故を読み取り、度分秒を10進数にして DB に保存する（144,368件）。取り込み直しても重複しない | CSV → `accidents` | `accidents.py`, `scripts/import_accidents.py` |
 | 12 | [事故の道路への割り当て](features/12-accident-assignment.md) | 道路グラフの写しを DB に置き、事故を PostGIS の最近傍検索で最寄りの交差点（30m・交差点付近は60m 以内）か道路区間（30m 以内）に割り当てる | `accidents` ＋ グラフ → `accident_assignments` | `road_store.py`, `scripts/assign_accidents.py` |
+| 13 | [事故件数のスコアへの反映](features/13-accident-risk.md) | 件数を経験ベイズで平滑化し、区間は `AccidentFactor`、交差点はルートのコストへの負担と「事故多発」の要注意ポイントにする。画面に「事故の記録」と出典を表示 | `accident_assignments` → グラフの `accident_score` | `accident_risk.py`, `scoring/`, `scripts/compare_accidents.py` |
 
 backend のファイルは `backend/src/saferoute/`、frontend のファイルは `frontend/src/` の下にあります。
 
@@ -53,21 +56,23 @@ backend のファイルは `backend/src/saferoute/`、frontend のファイル�
 |---|---|
 | `inspect_graph.py` | 道路属性の欠損率・値の分布を確認する（スコアの設計前に使用） |
 | `compare_alpha.py` | α を変えたときの距離・リスクの変化を表で比較する |
+| `compare_accidents.py` | 事故の重みを変えたときの距離・通る場所の事故件数を比較する |
 | `run_route.py` | 出発地・目的地・α を指定して GeoJSON ファイルを出力する（API と同じ `service.py` を使う。geojson.io での確認用） |
 
 ## 実行例（六本松駅付近 → 天神駅付近、α=2）
 
 | 指標 | このルート | 最短経路（α=0） |
 |---|---|---|
-| 距離 | 3,299m（+13%） | 2,910m |
-| 平均リスク | 0.28 | 0.60 |
-| 幹線道路（risk≥0.7）を走る距離 | 74m | 1,276m |
-| 要注意ポイント | 5地点 | — |
+| 距離 | 3,281m（+13%） | 2,910m |
+| 平均リスク | 0.38 | 0.68 |
+| 幹線道路（risk≥0.7）を走る距離 | 124m | 1,276m |
+| 通る場所の事故（2019〜2025年） | 114件 | 336件 |
+| 要注意ポイント | 11地点（うち事故多発 8） | — |
 
 ## テスト
 
 | 対象 | 方法 |
 |---|---|
-| backend | pytest 120件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て）と ruff。DB のテスト7件は Docker の DB が必要 |
+| backend | pytest 139件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て、平滑化）と ruff。DB のテスト8件は Docker の DB が必要 |
 | frontend | TypeScript（strict）による型チェック、oxlint |
 | 画面の動作 | Playwright で実際にクリックして確認（ポップアップ、一覧クリックでの地図移動、最短経路の切替、地点の選択・ドラッグ、α、エリア外のエラー表示、県全域での長距離ルート・海の上のエラー） |

@@ -29,6 +29,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 
+from saferoute.accident_risk import attach_accidents
 from saferoute.export import GeoJSON
 from saferoute.fetch import load_area, load_graph
 from saferoute.routing import DEFAULT_ALPHA
@@ -44,11 +45,14 @@ from saferoute.service import (
 
 
 # lifespan：サーバーの起動時と終了時に1回だけ実行する処理。
-# 道路グラフの読み込み（約2秒）とスコア付与（約4秒）は時間がかかるので、
+# 道路グラフの読み込み（約2秒）・事故件数の読み込み・スコア付与（約4秒）は時間がかかるので、
 # リクエストごとではなく起動時に1回だけ行い、app.state（アプリ全体で共有する入れ物）に置いておく。
+# 事故件数は DB から読む。DB が動いていなければ、事故を考慮せずに起動する（attach_accidents）。
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    app.state.network = RoadNetwork.build(score_graph(load_graph()), load_area())
+    graph = load_graph()
+    attach_accidents(graph)  # スコアの計算（score_graph）より前に書き込んでおく
+    app.state.network = RoadNetwork.build(score_graph(graph), load_area())
     yield  # ここでサーバーが動き続ける。yield の後に書いた処理は終了時に実行される
 
 
