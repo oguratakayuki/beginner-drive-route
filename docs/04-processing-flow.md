@@ -234,8 +234,8 @@ sequenceDiagram
     A->>A: setOrigin(地点)、setPickTarget('destination')
     A->>H: 再描画（origin が変わった）
     H->>H: useEffect：前のリクエストを abort
-    H->>B: GET /api/route?from=…&to=…&alpha=…
-    B-->>H: 200（GeoJSON 3つ）または 400（理由）
+    H->>B: GET /api/route?from=…&to=…&alpha=…&scenes=…
+    B-->>H: 200（GeoJSON 4つ）または 400・503・500（日本語の理由）
     H->>A: setResult → 再描画
     A-->>U: 新しいルート・比較表・一覧（またはエラー）
 ```

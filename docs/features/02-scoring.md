@@ -149,6 +149,6 @@ def read_lanes(edge) -> LaneInfo | None:
 |---|---|---|
 | `tests/test_factors.py` | 20 | 各 Factor の判定 |
 | `tests/test_roads.py` | 31 | タグの読み取り、車線数の推定（角度・大きな道路の判定・属性名も同じファイル） |
-| `tests/test_score.py` | 3 | 重み付き和、上限1、グラフ全体への書き込み |
+| `tests/test_score.py` | 4 | 重み付き和、上限1、グラフ全体への書き込み、行き先の交差点の負担（`junction_penalty_m`）の書き込み |
 
 テストのエッジは、OSMnx の属性辞書を模した `dict` で作ります（例：`{"highway": "primary", "lanes": "4", "oneway": False}`）。

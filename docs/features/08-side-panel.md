@@ -65,9 +65,11 @@ export default function App() {
   const [alpha, setAlpha] = useState(DEFAULT_ALPHA)
   const [pickTarget, setPickTarget] = useState<PickTarget>('origin')
   const [showBaseline, setShowBaseline] = useState(true)
+  const [scenes, setScenes] = useState<SceneKind[]>([]) // 練習したいこと
   const [selected, setSelected] = useState<{ data: RouteData; index: number } | null>(null)
 
-  const { data, loading, error } = useRoute({ origin, destination, alpha })
+  const area = useArea()
+  const { data, loading, error } = useRoute({ origin, destination, alpha, scenes })
   const selectedCaution = data && selected?.data === data ? selected.index : null
   ...
 }

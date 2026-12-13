@@ -199,7 +199,7 @@ FeatureCollection の直下には、ルート全体の集計値を `metadata` �
 ## ⑥ GeoJSON → TypeScript の型付きオブジェクト
 
 ```
-backend：plan_to_geojson() → {"route": …, "baseline": …, "cautions": …}
+backend：plan_to_geojson() → {"route": …, "baseline": …, "cautions": …, "waypoints": …}
      │  HTTP（GET /api/route、JSON）
      ▼
 frontend：fetch → response.json()

@@ -151,22 +151,41 @@ app = FastAPI(title="初心者ドライバー向け練習ルート API", lifespa
 def get_network(request: Request) -> RoadNetwork:
     return request.app.state.network
 
-@app.get("/api/route")
+def get_candidate_finder(network: ...) -> Iterator[CandidateFinder]:
+    with Session(_engine()) as session:     # リクエストの間だけ DB のセッションを開く
+        yield DbCandidateFinder(session, network.index)   # 練習シーンの候補を DB から読む（infra）
+
+@app.get(
+    "/api/route",
+    response_model=RouteResponse,           # 応答の型（schemas.py）。検証して OpenAPI に載せる
+    responses={**ERROR_RESPONSES, 503: {"model": ErrorResponse, ...}},
+)
 def get_route(
     origin: Annotated[str, Query(alias="from")],
     destination: Annotated[str, Query(alias="to")],
     network: Annotated[RoadNetwork, Depends(get_network)],
+    finder: Annotated[CandidateFinder, Depends(get_candidate_finder)],
     alpha: Annotated[float, Query(ge=0, le=MAX_ALPHA)] = DEFAULT_ALPHA,
+    scenes: Annotated[str, Query()] = "",   # 練習シーン（カンマ区切り）
 ) -> dict[str, GeoJSON]:
+    scene_list = [s for s in scenes.split(",") if s]
     try:
-        plan = plan_route(network, parse_latlon(origin), parse_latlon(destination), alpha)
-    except RouteRequestError as error:
+        plan = plan_route(
+            network, parse_latlon(origin), parse_latlon(destination), alpha, scenes=scene_list, finder=finder
+        )
+    except RouteRequestError as error:      # 入力が原因 → 400
         raise HTTPException(status_code=400, detail=str(error)) from error
+    except CandidateSourceError as error:   # 候補を DB から読めない → 503
+        raise HTTPException(status_code=503, detail="練習シーンの候補地を読み込めませんでした（DB に接続できません）") from error
     return plan_to_geojson(network.graph, plan)
 
-@app.get("/api/area")
+@app.get("/api/area", response_model=AreaOutline, responses=ERROR_RESPONSES)
 def get_area(network: Annotated[RoadNetwork, Depends(get_network)]) -> GeoJSON:
     return network.area.outline_geojson()   # 県境（約300点に簡略化）
+
+@app.exception_handler(Exception)           # どこでも捕まえなかった例外 → 500（日本語の決まった文）
+async def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
+    ...
 ```
 
 | 書き方 | 意味 | Ruby / Rails での近いもの |

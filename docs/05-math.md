@@ -67,8 +67,14 @@ return min(1.0, total), reasons
 1つの区間 $e$（長さ $\ell_e$、リスク $r_e$）のコストは次のとおりです。
 
 $$
-\text{cost}(e) = \ell_e \, (1 + \alpha \, r_e)
+\text{cost}(e) = \ell_e \, (1 + \alpha \, r_e) + \alpha \, p_e
 $$
+
+- $p_e$：区間の行き先の交差点の負担（m）。事故の多い交差点ほど大きく、最大 100m です（[10. 事故件数の平滑化](#10-事故件数の平滑化経験ベイズポアソンガンマモデル)、[機能13](features/13-accident-risk.md)）。
+- 事故データを読み込んでいないときは $p_e = 0$ で、最初の項だけになります。
+
+以下の説明と実データ（六本松→天神）は、ステップ1の分析（道路の種別・車線数だけ。$p_e = 0$）です。
+同じ分析は `scripts/compare_alpha.py` で再現できます（事故データを使わずに実行します）。
 
 経路 $P$ 全体で足し合わせて展開すると、**2つの目的の重み付き和**になります。
 
@@ -135,9 +141,10 @@ $$
 ### コード
 
 ```python
-# routing.py
+# routing.py（属性名は roads.EdgeAttr の定数。読みやすさのため文字列で書いている）
 def edge_cost(edge, alpha):
-    return edge["length"] * (1 + alpha * edge["risk"])
+    # 事故データがないグラフには junction_penalty_m がないので 0 とみなす
+    return edge["length"] * (1 + alpha * edge["risk"]) + alpha * edge.get("junction_penalty_m", 0.0)
 ```
 
 ---
@@ -148,7 +155,7 @@ def edge_cost(edge, alpha):
 
 - NetworkX の `shortest_path` に出発地と目的地を指定すると、内部では**双方向ダイクストラ法**（`bidirectional_dijkstra`）が使われます（ソースコードで確認）。
 - ダイクストラ法は、「確定した最短距離が小さい頂点から順に、隣の頂点の距離を更新していく」方法です。辺の重みが**負でない**ときに正しく動きます。
-- 今回の重みは $\ell_e(1+\alpha r_e)$ で、$\ell_e > 0$、$\alpha \ge 0$、$r_e \ge 0$ なので、常に正です。条件を満たしています。
+- 今回の重みは $\ell_e(1+\alpha r_e) + \alpha p_e$ で、$\ell_e > 0$、$\alpha \ge 0$、$r_e \ge 0$、$p_e \ge 0$ なので、常に正です。条件を満たしています。
 - 双方向版は、出発地側と目的地側の両方から探索を進めて、出会ったところで止めます。片側だけで探すより、調べる頂点が少なく済みます。
 
 ### 制約：交差点での右左折は扱えない
@@ -300,7 +307,7 @@ x = R_\oplus \lambda, \qquad y = R_\oplus \ln \tan\left(\frac{\pi}{4} + \frac{\v
 $$
 
 - ズームレベル $z$ では、世界全体を $2^z \times 2^z$ 枚のタイル画像に分けて表示します。
-- 自作コードでは、表示範囲を「全座標の緯度・経度の最小値と最大値」（バウンディングボックス）で求め、Leaflet に渡しています（`geo.ts` の `routeBounds`）。
+- 自作コードでは、表示範囲を「全座標の緯度・経度の最小値と最大値」（バウンディングボックス）で求め、Leaflet に渡しています（`geo.ts` の `boundsOf`）。
 
 ---
 

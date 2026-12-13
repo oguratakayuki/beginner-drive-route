@@ -74,15 +74,21 @@ OSMnx の `nearest_nodes` は、緯度経度のグラフだと scikit-learn を�
 
 ```python
 def edge_cost(edge, alpha) -> float:
-    return edge["length"] * (1 + alpha * edge["risk"])
+    # 事故データがないグラフには junction_penalty_m がないので 0 とみなす
+    return edge["length"] * (1 + alpha * edge["risk"]) + alpha * edge.get("junction_penalty_m", 0.0)
 
-def find_route(graph, origin, destination, alpha) -> Route:
+def cost_function(alpha):
     # MultiDiGraph では第3引数に {key: 属性辞書} が渡されるので、並行区間のうち最小コストを返す
     def weight(u, v, parallel_edges):
         return min(edge_cost(e, alpha) for e in parallel_edges.values())
+    return weight   # 経由地の選択（waypoints.py）でも同じコストで探索するので、関数として切り出している
 
-    nodes = nx.shortest_path(graph, origin, destination, weight=weight)
+def find_route(graph, origin, destination, alpha) -> Route:
+    nodes = nx.shortest_path(graph, origin, destination, weight=cost_function(alpha))
+    return route_from_nodes(graph, nodes, alpha)
 
+def route_from_nodes(graph, nodes, alpha) -> Route:   # 経由地を通るルートの集計にも使う
+    accident_count = sum(graph.nodes[n].get("accident_count", 0) for n in nodes)   # 通る交差点の事故
     for u, v in zip(nodes[:-1], nodes[1:], strict=True):
         key, edge = _cheapest_parallel_edge(graph, u, v, alpha)
         edges.append((u, v, key))
@@ -90,8 +96,11 @@ def find_route(graph, origin, destination, alpha) -> Route:
         risk_length += edge["length"] * edge["risk"]
         if edge["risk"] >= HIGH_RISK_THRESHOLD:
             high_risk_length += edge["length"]
+        accident_count += edge.get("accident_count", 0)   # 通る区間の事故
     ...
 ```
+
+（属性名は実際には `roads.EdgeAttr` などの定数です。読みやすさのため、ここでは文字列で書いています。）
 
 **ポイント1：ライブラリに関数を渡す**
 `weight` に属性名ではなく**関数**を渡すと、NetworkX はエッジを調べるたびにその関数でコストを求めます。
@@ -136,7 +145,7 @@ class Route:
 
 | ファイル | 件数 | 内容 |
 |---|---|---|
-| `tests/test_routing.py` | 4 | α=0 で最短経路になる、α を上げると迂回する、並行する道のうち安い方を通る、最寄りノード |
+| `tests/test_routing.py` | 6 | α=0 で最短経路になる、α を上げると迂回する、並行する道のうち安い方を通る、最寄りノード（距離も返す）、事故の多い交差点を避ける |
 
 テストでは、次の小さなグラフを手で作って確かめています。
 

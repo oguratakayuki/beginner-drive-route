@@ -77,12 +77,24 @@ export async function fetchRoute(request: RouteRequest, signal?: AbortSignal): P
     to: request.destination.join(','),
     alpha: String(request.alpha),
   })
-  const response = await fetch(`/api/route?${query}`, { signal })
+  // 練習シーンは選んだときだけ付ける（?scenes=convenience,turnaround）
+  if (request.scenes.length > 0) query.set('scenes', request.scenes.join(','))
+  let response: Response
+  try {
+    response = await fetch(`/api/route?${query}`, { signal })
+  } catch {
+    throw new Error(CONNECTION_ERROR) // 接続できない（"Failed to fetch" を日本語に置き換える）
+  }
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => null)
-    const detail = typeof body === 'object' && body !== null && 'detail' in body ? body.detail : null
+    const detail =
+      typeof body === 'object' && body !== null && 'detail' in body ? body.detail : null
+    if (typeof detail === 'string') throw new Error(detail)
+    // detail のない 5xx は、開発サーバーの中継（proxy）が backend につながらなかったときなどに返る
     throw new Error(
-      typeof detail === 'string' ? detail : `ルートを取得できませんでした（${response.status}）`,
+      response.status >= 500
+        ? `${CONNECTION_ERROR}（${response.status}）`
+        : `ルートを取得できませんでした（${response.status}）`,
     )
   }
   return (await response.json()) as RouteData
@@ -110,20 +122,20 @@ export type RouteState = {
 ### フック（data.ts の useRoute）
 
 ```ts
-export function useRoute({ origin, destination, alpha }: RouteRequest): RouteState {
+export function useRoute({ origin, destination, alpha, scenes }: RouteRequest): RouteState {
   const [result, setResult] = useState<Result | null>(null)
-  const key = `${origin}|${destination}|${alpha}`   // 今のリクエストを表す文字列
+  const key = `${origin}|${destination}|${alpha}|${scenes}`   // 今のリクエストを表す文字列
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchRoute({ origin, destination, alpha }, controller.signal)
+    fetchRoute({ origin, destination, alpha, scenes }, controller.signal)
       .then((data) => setResult({ key, data, error: null }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         setResult({ key, data: null, error: error instanceof Error ? error.message : String(error) })
       })
     return () => controller.abort()
-  }, [key, origin, destination, alpha])
+  }, [key, origin, destination, alpha, scenes])
 
   const loading = result?.key !== key
   return { data: result?.data ?? null, loading, error: loading ? null : (result?.error ?? null) }
