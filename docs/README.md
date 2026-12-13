@@ -45,7 +45,8 @@
 | 12 | [事故の道路への割り当て](features/12-accident-assignment.md) | backend |
 | 13 | [事故件数のスコアへの反映](features/13-accident-risk.md) | backend・frontend |
 | 14 | [練習シーンの候補地](features/14-practice-spots.md) | backend |
-| 15 | [経由地の選択（練習シーン）](features/15-waypoints.md) | backend |
+| 15 | [経由地の選択（練習シーン）](features/15-waypoints.md) | backend・frontend |
+| 16 | [このルートで練習できること](features/16-practice-skills.md) | backend・frontend |
 
 ## 設計書（design/）
 

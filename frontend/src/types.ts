@@ -22,6 +22,14 @@ export type RouteSummary = {
   high_risk_length_m: number
   accident_count: number // 通る交差点・区間で記録された事故の合計
   accident_period: string | null // 事故データの期間（例: "2019〜2025年"）。読み込んでいなければ null
+  skills: SkillCount[] // このルートで練習できる動作（回数 0 のものは入らない）
+}
+
+/** 練習できる動作1種類と回数（backend の practice.SKILLS） */
+export type SkillCount = {
+  kind: string // 例: "right_turn_signal"
+  label: string // 例: "信号のある交差点で右折"
+  count: number
 }
 
 export type RouteSegment = Feature<LineString, RouteSegmentProps>

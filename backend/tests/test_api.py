@@ -53,6 +53,9 @@ def test_get_route_returns_four_geojson(client):
     body = response.json()  # レスポンスの JSON を辞書にする（Ruby の JSON.parse(response.body)）
     assert set(body) == {"route", "baseline", "cautions", "waypoints"}
     assert body["waypoints"]["features"] == []  # 練習シーンを指定しなければ経由地なし
+    # このルートで練習できること（1 → 3 は、十字路 2 で primary へ右折して合流）
+    skills = body["route"]["metadata"]["skills"]
+    assert [skill["kind"] for skill in skills] == ["right_turn", "merge"]
     assert body["route"]["type"] == "FeatureCollection"
     assert body["route"]["metadata"]["alpha"] == 2
     assert len(body["cautions"]["features"]) == 1

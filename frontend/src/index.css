@@ -349,3 +349,13 @@ body,
 .waypoint-list .message {
   font-size: 13px;
 }
+
+/* 「このルートで練習できること」の表。動作の名前が長いので小さめの文字で折り返す */
+.summary.skills tbody th {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.summary.skills thead th {
+  white-space: nowrap;
+}

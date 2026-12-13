@@ -63,6 +63,7 @@ def test_route_to_geojson():
     # 事故データを読み込んでいないグラフでは、件数 0・期間なし（JSON では null）
     assert data["metadata"]["accident_count"] == 0
     assert data["metadata"]["accident_period"] is None
+    assert data["metadata"]["skills"] == []  # 練習できる動作を渡さなければ空
     feature = data["features"][0]
     assert feature["geometry"] == {
         "type": "LineString",

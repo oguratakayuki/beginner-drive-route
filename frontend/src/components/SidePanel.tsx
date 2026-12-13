@@ -238,6 +238,8 @@ function RouteDetails({
 
       <Waypoints waypoints={waypoints} />
 
+      <Skills route={summary} baseline={baselineSummary} />
+
       <section>
         <h2>凡例</h2>
         <ul className="legend">
@@ -289,6 +291,49 @@ function RouteDetails({
         </ol>
       </section>
     </>
+  )
+}
+
+/**
+ * 「このルートで練習できること」。動作ごとの回数を、最短経路と並べて表にする。
+ * 片方にしか出てこない動作もあるので、両方の動作を合わせた一覧を作ってから回数を引く。
+ */
+function Skills({ route, baseline }: { route: RouteSummary; baseline: RouteSummary }) {
+  // Map は「キー → 値」の入れ物（Ruby の Hash）。動作の種類ごとに [名前, このルート, 最短経路]
+  const rows = new Map<string, { label: string; route: number; baseline: number }>()
+  for (const skill of route.skills) {
+    rows.set(skill.kind, { label: skill.label, route: skill.count, baseline: 0 })
+  }
+  for (const skill of baseline.skills) {
+    const row = rows.get(skill.kind) ?? { label: skill.label, route: 0, baseline: 0 }
+    rows.set(skill.kind, { ...row, baseline: skill.count })
+  }
+  if (rows.size === 0) return null
+  return (
+    <section>
+      <h2>このルートで練習できること</h2>
+      <table className="summary skills">
+        <thead>
+          <tr>
+            <th />
+            <th>このルート</th>
+            <th>最短経路</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...rows].map(([kind, row]) => (
+            <tr key={kind}>
+              <th>{row.label}</th>
+              <td>{row.route}回</td>
+              <td>{row.baseline}回</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="note">
+        回数はルートの形から数えた目安です（車線変更ができる区間：片側2車線以上が300m以上続く区間）。
+      </p>
+    </section>
   )
 }
 

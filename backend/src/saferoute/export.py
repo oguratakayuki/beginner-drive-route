@@ -16,6 +16,7 @@ import networkx as nx
 
 from saferoute.caution import Caution
 from saferoute.geo import edge_coords
+from saferoute.practice import SkillCount
 from saferoute.routing import Route
 from saferoute.scoring.factors import as_list
 from saferoute.waypoints import Candidate
@@ -47,11 +48,14 @@ def _join(value: Any) -> str | None:
     return "・".join(items) if items else None
 
 
-def route_to_geojson(graph: nx.MultiDiGraph, route: Route) -> GeoJSON:
+def route_to_geojson(
+    graph: nx.MultiDiGraph, route: Route, skills: list[SkillCount] | None = None
+) -> GeoJSON:
     """ルートを、道路区間ごとの LineString の FeatureCollection にする。
 
     区間ごとに分けるのは、フロントエンドでリスクに応じて色分けできるようにするため。
     ルート全体の集計値は FeatureCollection の metadata に入れる。
+    skills（このルートで練習できる動作。practice.py）を渡すと、metadata の skills に入れる。
     """
     features = []
     # route.edges は [(u, v, key), ...]。各タプルを3つの変数に分解して受け取る。
@@ -87,6 +91,9 @@ def route_to_geojson(graph: nx.MultiDiGraph, route: Route) -> GeoJSON:
             "accident_count": route.accident_count,
             # 事故データの期間（例: '2019〜2025年'）。読み込んでいなければ None（JSON の null）
             "accident_period": graph.graph.get("accident_period"),
+            # [{"kind": "right_turn", "label": "信号のない交差点で右折", "count": 2}, ...]
+            # `or []` は「None なら空リスト」（Ruby の skills || []）
+            "skills": [{"kind": s.kind, "label": s.label, "count": s.count} for s in skills or []],
         },
         "features": features,
     }

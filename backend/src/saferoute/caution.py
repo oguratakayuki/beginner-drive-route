@@ -173,6 +173,17 @@ class JunctionContext:
     accident_score: float = 0.0
 
 
+def is_merge(in_road: Road, out_road: Road) -> bool:
+    """大きな道路への合流か。大きな道路どうしでも、種別の格が上がるなら合流とみなす。
+
+    同じ道路で車線数だけ変わる場合は合流ではないので、車線数の増加は見ない。
+    「このルートで練習できること」（practice.py）でも同じ条件で数える。
+    """
+    in_rank = road_rank(in_road.get("highway"))
+    out_rank = road_rank(out_road.get("highway"))
+    return is_major(out_road) and (not is_major(in_road) or out_rank > in_rank)
+
+
 def judge(ctx: JunctionContext) -> list[tuple[str, str]]:
     """地点の情報から、当てはまる要注意種別と説明文のリストを返す。
 
@@ -189,11 +200,7 @@ def judge(ctx: JunctionContext) -> list[tuple[str, str]]:
     if is_junction and ctx.angle >= TURN_MIN_DEG and is_major(ctx.major_road):
         found.append(("right_turn_major", f"右折：{describe_road(ctx.major_road)}の交差点"))
 
-    # 大きな道路への進入。大きな道路どうしでも、種別の格が上がるなら合流とみなす。
-    # （同じ道路で車線数だけ変わる場合は合流ではないので、車線数の増加は見ない）
-    in_rank = road_rank(ctx.in_road.get("highway"))
-    out_rank = road_rank(ctx.out_road.get("highway"))
-    if is_major(ctx.out_road) and (not is_major(ctx.in_road) or out_rank > in_rank):
+    if is_merge(ctx.in_road, ctx.out_road):
         found.append(("merge_to_major", f"合流：{describe_road(ctx.out_road)}に入ります"))
 
     if ctx.street_count >= COMPLEX_JUNCTION_STREETS:

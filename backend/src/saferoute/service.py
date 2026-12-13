@@ -17,6 +17,7 @@ import networkx as nx
 from saferoute.area import TargetArea
 from saferoute.caution import Caution, find_cautions
 from saferoute.export import GeoJSON, cautions_to_geojson, route_to_geojson, waypoints_to_geojson
+from saferoute.practice import count_skills
 from saferoute.routing import NodeIndex, Route, find_route
 from saferoute.waypoints import SCENES, Candidate, WaypointRoute, choose_waypoints
 
@@ -191,8 +192,8 @@ def plan_to_geojson(graph: nx.MultiDiGraph, plan: RoutePlan) -> dict[str, GeoJSO
     waypoints（経由地）はステップ3c で追加した。練習シーンを指定しなければ空。
     """
     return {
-        "route": route_to_geojson(graph, plan.route),
-        "baseline": route_to_geojson(graph, plan.baseline),
+        "route": route_to_geojson(graph, plan.route, count_skills(graph, plan.route)),
+        "baseline": route_to_geojson(graph, plan.baseline, count_skills(graph, plan.baseline)),
         "cautions": cautions_to_geojson(plan.cautions),
         "waypoints": waypoints_to_geojson(plan.stops, plan.unavailable),
     }
