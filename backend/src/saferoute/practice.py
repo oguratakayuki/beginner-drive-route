@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import networkx as nx
 
-from saferoute.caution import (
+from saferoute.roads import (
     approach_bearing,
     departure_bearing,
     is_merge,

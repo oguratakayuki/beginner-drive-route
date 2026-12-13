@@ -38,9 +38,9 @@ flowchart LR
 | # | 機能 | 概要 | 入力 → 出力 | 主なファイル |
 |---|---|---|---|---|
 | 1 | [道路グラフ取得](features/01-fetch.md) | 福岡県の境界と、その中の車道を OpenStreetMap から取得し、交差点＝ノード、道路区間＝エッジのグラフにする。初回だけ取得し（約46分）、以降はキャッシュを読む | 地名 → 県境 `TargetArea`、`MultiDiGraph` | `config.py`, `fetch.py`, `area.py` |
-| 2 | [リスクスコア](features/02-scoring.md) | 道路区間ごとに 0〜1 のリスクと理由文を付ける。3つのリスク要因の重み付き和 | グラフ → `risk`, `reasons` 付きグラフ | `scoring/factors.py`, `scoring/score.py` |
+| 2 | [リスクスコア](features/02-scoring.md) | 道路区間ごとに 0〜1 のリスクと理由文を付ける。3つのリスク要因の重み付き和 | グラフ → `risk`, `reasons` 付きグラフ | `scoring/factors.py`, `roads.py`, `scoring/score.py` |
 | 3 | [ルート探索](features/03-routing.md) | `距離 × (1 + α × リスク)` が最小の経路を探す。α=0 なら普通の最短経路 | グラフ＋出発地・目的地 → `Route` | `routing.py` |
-| 4 | [要注意ポイント](features/04-caution.md) | ルート上の交差点で曲がる角度を計算し、右折・合流・鋭角カーブ・複雑な交差点を判定する | グラフ＋`Route` → `Caution` のリスト | `caution.py`, `geo.py` |
+| 4 | [要注意ポイント](features/04-caution.md) | ルート上の交差点で曲がる角度を計算し、右折・合流・鋭角カーブ・複雑な交差点を判定する | グラフ＋`Route` → `Caution` のリスト | `caution.py`, `roads.py`, `geo.py` |
 | 5 | [GeoJSON 出力](features/05-export.md) | ルート・最短経路・要注意ポイントを GeoJSON にする（API の応答、またはファイル） | `Route`, `Caution` → GeoJSON | `export.py`, `scripts/run_route.py` |
 | 6 | [データ読み込み](features/06-data-loading.md) | 地点・α が変わるたびに API からルートを取り直す。古いリクエストは中止する | 地点・α → `RouteState` | `data.ts`, `types.ts` |
 | 7 | [地図表示](features/07-map.md) | ルートをリスクで色分けし、最短経路・要注意ポイント・出発/到着を描く。クリックで地点を置き、ドラッグで動かす。「全体を表示」ボタン | `RouteData` → 地図 | `components/RouteMap.tsx`, `geo.ts`, `risk.ts` |
@@ -80,6 +80,6 @@ backend のファイルは `backend/src/saferoute/`、frontend のファイル�
 
 | 対象 | 方法 |
 |---|---|
-| backend | pytest 185件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て、平滑化、練習シーンの候補地、経由地の選択、練習できる動作の数え方）と ruff。DB のテスト10件は Docker の DB が必要 |
+| backend | pytest 190件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て、平滑化、練習シーンの候補地、経由地の選択、練習できる動作の数え方）と ruff。DB のテスト10件は Docker の DB が必要 |
 | frontend | TypeScript（strict）による型チェック、oxlint |
 | 画面の動作 | Playwright で実際にクリックして確認（ポップアップ、一覧クリックでの地図移動、最短経路の切替、地点の選択・ドラッグ、α、エリア外のエラー表示、県全域での長距離ルート・海の上のエラー） |

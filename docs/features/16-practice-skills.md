@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`practice.py`](../../backend/src/saferoute/practice.py), [`caution.py`](../../backend/src/saferoute/caution.py)（`is_merge`）, [`export.py`](../../backend/src/saferoute/export.py), [`SidePanel.tsx`](../../frontend/src/components/SidePanel.tsx)（`Skills`） |
+| ファイル | [`practice.py`](../../backend/src/saferoute/practice.py), [`roads.py`](../../backend/src/saferoute/roads.py)（`is_merge`）, [`export.py`](../../backend/src/saferoute/export.py), [`SidePanel.tsx`](../../frontend/src/components/SidePanel.tsx)（`Skills`） |
 | 入力 | ルート（`Route`）と道路グラフ |
 | 出力 | 動作ごとの回数（`SkillCount`）。API では `route.metadata.skills`・`baseline.metadata.skills` |
 | 主なライブラリ | NetworkX（グラフの属性を読むだけ） |
@@ -20,10 +20,10 @@
 | 信号のある交差点で右折 | 接続道路が3本以上の交差点で、45°以上・150°未満の右への曲がり。交差点のノードに `highway=traffic_signals` がある |
 | 信号のない交差点で右折 | 同上で、信号のタグがない |
 | 交差点で左折 | 接続道路が3本以上の交差点で、45°以上・150°未満の左への曲がり（信号の有無で分けない） |
-| 大きな道路への合流 | 要注意ポイントの「合流」と同じ条件（`caution.is_merge`） |
+| 大きな道路への合流 | 要注意ポイントの「合流」と同じ条件（`roads.is_merge`） |
 | 車線変更ができる区間 | 片側2車線以上の道路が、続けて **300m 以上**ある区間を1回 |
 
-- 曲がる角度・大きな道路の判定は、要注意ポイント（[機能4](04-caution.md)）と同じ関数を使います。合流の条件は `caution.py` から `is_merge` として切り出し、両方から呼ぶようにしました（同じ「合流」が画面の2か所で食い違わないように）。
+- 曲がる角度・大きな道路の判定は、要注意ポイント（[機能4](04-caution.md)）と同じ関数を使います。合流の条件は `is_merge` として切り出し、両方から呼ぶようにしました（今は `roads.py` にあります）（同じ「合流」が画面の2か所で食い違わないように）。
 - **150°以上の曲がり（転回）は数えません。** 経由地に寄って戻るルート（行って戻る）で出ますが、右左折の練習ではないためです。
 - 接続道路が2本以下のノードは、分岐のないカーブなので数えません。
 

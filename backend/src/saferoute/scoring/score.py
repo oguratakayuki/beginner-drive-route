@@ -12,6 +12,8 @@ from typing import Any
 
 import networkx as nx
 
+from saferoute.roads import EdgeAttr, NodeAttr
+
 # 丸括弧で囲むと、import する名前を複数行に分けて書ける。
 from saferoute.scoring.factors import (
     AccidentFactor,
@@ -77,10 +79,12 @@ def score_graph(
     # 名前の先頭の _ は「受け取るけれど使わない」という慣習（Ruby の |_u, _v| と同じ）。
     #
     # edge は NetworkX が持っている属性辞書そのもの（コピーではない）なので、
-    # edge["risk"] = ... と書き込むとグラフ本体が変わる。
+    # edge[EdgeAttr.RISK] = ... と書き込むとグラフ本体が変わる。
     for _u, v, _key, edge in graph.edges(keys=True, data=True):
         # 左辺に2つ並べると、戻り値のタプルを分解して代入する（Ruby の多重代入 a, b = ...）。
-        edge["risk"], edge["reasons"] = score_edge(edge, factors)
+        edge[EdgeAttr.RISK], edge[EdgeAttr.REASONS] = score_edge(edge, factors)
         # 行き先の交差点 v の事故スコア（事故データがなければ 0）
-        edge["junction_penalty_m"] = junction_penalty_m * graph.nodes[v].get("accident_score", 0.0)
+        edge[EdgeAttr.JUNCTION_PENALTY_M] = junction_penalty_m * graph.nodes[v].get(
+            NodeAttr.ACCIDENT_SCORE, 0.0
+        )
     return graph

@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`scoring/factors.py`](../../backend/src/saferoute/scoring/factors.py), [`scoring/score.py`](../../backend/src/saferoute/scoring/score.py) |
+| ファイル | [`scoring/factors.py`](../../backend/src/saferoute/scoring/factors.py), [`scoring/score.py`](../../backend/src/saferoute/scoring/score.py), [`roads.py`](../../backend/src/saferoute/roads.py)（タグの読み取り・属性名） |
 | 入力 | 道路グラフ（[1](01-fetch.md) の出力） |
 | 出力 | 同じグラフの全エッジに `risk`（0〜1）、`reasons`（理由文のリスト）、`junction_penalty_m`（行き先の交差点の負担）を追加 |
 | 主なライブラリ | NetworkX（エッジの走査のみ）。計算はすべて自作 |
@@ -89,10 +89,13 @@ def score_edge(edge, factors=DEFAULT_FACTORS) -> tuple[float, list[str]]:
 
 重みの調整は `DEFAULT_FACTORS` の1か所だけで行います。
 
-### OSM タグのゆれを吸収する（factors.py）
+### OSM タグのゆれを吸収する（roads.py）
 
 [1](01-fetch.md) で見たとおり、タグの値は「文字列」「リスト」「欠損」のどれにもなりえます。
 Factor の中で毎回これを気にしなくて済むよう、読み取り用の関数を用意しています。
+要注意ポイントなどとも共通なので、`roads.py` に置いています（[Issue #11](https://github.com/oguratakayuki/beginner-drive-route/issues/11) で `factors.py` から移動）。
+
+スコアを書き込む属性名（`risk`・`reasons`・`junction_penalty_m`）も `roads.EdgeAttr` の定数にして、読む側（ルート探索・GeoJSON）と共有しています。文字列を直接書くと、1文字間違えても `edge.get(...)` が黙って 0 を返し、気づけないためです。
 
 ```python
 def as_list(value):          # None → [], 'a' → ['a'], ['a','b'] → ['a','b']
@@ -108,7 +111,7 @@ def base_highway(highway):   # 'trunk_link' → 'trunk'（ランプは本線と�
 | `*_link`（ランプ） | 本線と同じ種別として扱う |
 | 表にない種別（`service` など） | 生活道路と同じ 0.3 |
 
-### 車線数の推定（factors.py）
+### 車線数の推定（roads.py）
 
 ```python
 TYPICAL_LANES_PER_DIRECTION = {"trunk": 2, "primary": 2, "secondary": 1, "tertiary": 1}
@@ -144,7 +147,8 @@ def read_lanes(edge) -> LaneInfo | None:
 
 | ファイル | 件数 | 内容 |
 |---|---|---|
-| `tests/test_factors.py` | 26 | タグの読み取り、車線数の推定、各 Factor の判定 |
+| `tests/test_factors.py` | 20 | 各 Factor の判定 |
+| `tests/test_roads.py` | 31 | タグの読み取り、車線数の推定（角度・大きな道路の判定・属性名も同じファイル） |
 | `tests/test_score.py` | 3 | 重み付き和、上限1、グラフ全体への書き込み |
 
 テストのエッジは、OSMnx の属性辞書を模した `dict` で作ります（例：`{"highway": "primary", "lanes": "4", "oneway": False}`）。

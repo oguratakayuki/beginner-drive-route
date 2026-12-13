@@ -9,9 +9,9 @@
 | 2 | 経路コストと α | 多目的最適化（スカラー化） | 自作 | `routing.py` |
 | 3 | 最短経路探索 | グラフ理論（ダイクストラ法） | NetworkX | `routing.py` |
 | 4 | 平均リスク | 統計（重み付き平均） | 自作 | `routing.py` |
-| 5 | 2点間の距離・方位角 | 球面三角法 | OSMnx | `routing.py`, `caution.py` |
-| 6 | 曲がる角度 | 剰余演算（循環する量） | 自作 | `caution.py` |
-| 7 | 欠損値の補完・データの確認 | 統計（記述統計・最頻値補完） | 自作 | `scoring/factors.py`, `scripts/` |
+| 5 | 2点間の距離・方位角 | 球面三角法 | OSMnx | `routing.py`, `roads.py` |
+| 6 | 曲がる角度 | 剰余演算（循環する量） | 自作 | `roads.py` |
+| 7 | 欠損値の補完・データの確認 | 統計（記述統計・最頻値補完） | 自作 | `roads.py`, `scripts/` |
 | 8 | 最寄りの交差点 | 最近傍探索 | 自作（NumPy） | `routing.py` |
 | 9 | 地図の表示 | 地図投影（Webメルカトル図法） | Leaflet | frontend |
 
@@ -221,7 +221,7 @@ $$
 - プラスなら右折、マイナスなら左折です（方位角が時計回りのため）。
 
 ```python
-# caution.py
+# roads.py
 def turn_angle(bearing_in, bearing_out):
     return (bearing_out - bearing_in + 540) % 360 - 180
 ```
@@ -243,7 +243,7 @@ def turn_angle(bearing_in, bearing_out):
 | `maxspeed` | 99% | 使わない |
 | `lit`（街灯） | 96% | OSM だけでは足りないので、外部データを使う前提にする |
 
-### 最頻値補完（`scoring/factors.py`）
+### 最頻値補完（`roads.py`）
 
 `lanes` が欠損しているとき、**道路種別ごとに最も多い値**で補います。統計でいう**最頻値補完**です。
 対面通行で `lanes` が入っている区間の度数分布は次のとおりでした。

@@ -17,7 +17,7 @@ from sqlalchemy import bindparam, insert, text
 from sqlalchemy.orm import Session
 
 from saferoute.db import SRID, RoadEdge, RoadNode
-from saferoute.scoring.factors import as_list
+from saferoute.roads import as_list
 
 # 割り当てのルール（2019〜2025年の距離の分布を見て決めた。設計書 step3 §5.2）
 #

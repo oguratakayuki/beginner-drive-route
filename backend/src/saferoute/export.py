@@ -17,8 +17,8 @@ import networkx as nx
 from saferoute.caution import Caution
 from saferoute.geo import edge_coords
 from saferoute.practice import SkillCount
+from saferoute.roads import EdgeAttr, GraphAttr, as_list
 from saferoute.routing import Route
-from saferoute.scoring.factors import as_list
 from saferoute.waypoints import Candidate
 
 # 座標の小数点以下の桁数。6桁で約 0.1m の精度があり、ファイルサイズも抑えられる。
@@ -72,8 +72,8 @@ def route_to_geojson(
                     "layer": "route.segment",
                     # round(値, 桁数) は小数を指定の桁に丸める（Ruby の value.round(2)）。
                     # 0.30000000000000004 のような浮動小数点の誤差を表示に出さないため。
-                    "risk": round(edge["risk"], 2),
-                    "reasons": edge["reasons"],
+                    "risk": round(edge[EdgeAttr.RISK], 2),
+                    "reasons": edge[EdgeAttr.REASONS],
                     "highway": _join(edge.get("highway")),
                     "name": _join(edge.get("name")),
                     "length_m": round(edge["length"], 1),
@@ -90,7 +90,7 @@ def route_to_geojson(
             "high_risk_length_m": round(route.high_risk_length_m, 1),
             "accident_count": route.accident_count,
             # 事故データの期間（例: '2019〜2025年'）。読み込んでいなければ None（JSON の null）
-            "accident_period": graph.graph.get("accident_period"),
+            "accident_period": graph.graph.get(GraphAttr.ACCIDENT_PERIOD),
             # [{"kind": "right_turn", "label": "信号のない交差点で右折", "count": 2}, ...]
             # `or []` は「None なら空リスト」（Ruby の skills || []）
             "skills": [{"kind": s.kind, "label": s.label, "count": s.count} for s in skills or []],

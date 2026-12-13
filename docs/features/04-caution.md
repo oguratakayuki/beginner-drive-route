@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`caution.py`](../../backend/src/saferoute/caution.py), [`geo.py`](../../backend/src/saferoute/geo.py) |
+| ファイル | [`caution.py`](../../backend/src/saferoute/caution.py)（判定ルール）, [`roads.py`](../../backend/src/saferoute/roads.py)（角度・大きな道路・合流の判定）, [`geo.py`](../../backend/src/saferoute/geo.py) |
 | 入力 | リスク付きグラフ、`Route`（[3](03-routing.md) の出力） |
 | 出力 | `Caution` のリスト（地点・曲がる角度・種別・説明文） |
 | 主なライブラリ | OSMnx（`calculate_bearing`）, NetworkX, Shapely |
@@ -131,10 +131,12 @@ geojson.io で地図に重ね、実際の交差点の位置と一致すること
 - **大きな道路の定義を変えた経緯**：最初は「secondary 以上」だけで判定したところ、右折が1件も検出されなかった。福岡市中央区の OSM では明治通り（片側2〜4車線）や城南線（片側2車線）が `tertiary` に分類されていたため、車線数も条件に加えた → [設計書 §4.3](../design/step1.md)
 - **合流の誤判定を防ぐ**：同じ道路で車線数だけ増える地点を合流と判定しないよう、車線数の増加は合流の条件に使わない
 - **1地点に複数の種別**：右折と合流が同じ交差点で重なることがあるので、`kinds` / `messages` をリストにした
+- **道路の判定を roads.py に分けた**：角度の計算・大きな道路・合流の判定は、練習できる動作（[機能16](16-practice-skills.md)）とも共通なので、`caution.py` から `roads.py` に移した（[Issue #11](https://github.com/oguratakayuki/beginner-drive-route/issues/11)）。`caution.py` には要注意ポイントの判定ルール（`judge`）と、ルート全体への適用（`find_cautions`）だけが残る
 - **MVP の割り切り**：要注意ポイントは、ルートを決めた**後**に抽出・表示するだけ。右折を避けるルート探索は拡張課題
 
 ## テスト
 
 | ファイル | 件数 | 内容 |
 |---|---|---|
-| `tests/test_caution.py` | 29 | 角度計算（0° をまたぐ場合など）、カーブした道の方位、道路のランク、大きな道路の判定、説明文、4種類の判定（当てはまる/当てはまらない）、十字路グラフでの全体動作 |
+| `tests/test_caution.py` | 14 | 4種類と事故多発の判定（当てはまる/当てはまらない）、十字路グラフでの全体動作 |
+| `tests/test_roads.py` | 31 | 角度計算（0° をまたぐ場合など）、カーブした道の方位、道路のランク、大きな道路の判定、説明文、合流の判定（タグ読み取りのテストも同じファイル） |

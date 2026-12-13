@@ -1,8 +1,8 @@
-"""Factor（リスク要因）とタグ読み取り関数のテスト。
+"""Factor（リスク要因）のテスト。
 
 [このファイルが担保すること]
-OSM のタグは「文字列」「リスト」「欠損」のどれにもなりうる。そのゆれを吸収する読み取り関数と、
-それを使う3つの Factor が、どの形のデータを受け取っても設計どおりのスコアを返すこと。
+OSM のタグは「文字列」「リスト」「欠損」のどれにもなりうる。どの形のデータを受け取っても、
+各 Factor が設計どおりのスコアを返すこと（読み取り関数そのものは tests/test_roads.py）。
 ここが崩れると、リスクスコア → ルート選択 → 地図の色分けまで、すべての結果がずれる。
 
 [テストデータ]
@@ -19,88 +19,7 @@ from saferoute.scoring.factors import (
     MultiLaneFactor,
     NarrowRoadFactor,
     RoadClassFactor,
-    parse_lanes,
-    read_lanes,
 )
-
-# ===========================================================================
-# タグ読み取り（parse_lanes / read_lanes）
-# ===========================================================================
-
-
-# parametrize：下の表の1行ごとに test_parse_lanes が1回ずつ実行される（この関数だけで4件のテスト）。
-# RSpec で書くと次のようなイメージ:
-#   [["2", 2], [["3", "4"], 4], ...].each do |value, expected|
-#     it { expect(parse_lanes(value)).to eq(expected) }
-#   end
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("2", 2),  # 基本形：GraphML から読むと数値も文字列で入っている
-        (["3", "4"], 4),  # 複数の way をまとめた区間：最大値を採用（リスクを低く見積もらない）
-        (None, None),  # タグなし（実データの66%）：None のまま返し、推定は read_lanes に任せる
-        ("2;3", None),  # OSM で時々ある解釈できない書き方：例外にせず欠損扱いにする
-    ],
-)
-def test_parse_lanes(value, expected):
-    """lanes タグの値を、どんな形で来ても整数か None に正規化できること。
-
-    担保すること: 想定外の値（'2;3' など）が来てもプログラムが止まらないこと。
-    """
-    assert parse_lanes(value) == expected
-
-
-def test_read_lanes_uses_tag_when_present():
-    """タグがあれば推定せずにタグの値を使い、対面通行なら 2 で割って片側の車線数にすること。
-
-    OSM の lanes は対面通行だと「両方向の合計」なので、合計4車線 → 片側2車線。
-    estimated=False（推定ではない）であることも確かめ、理由文に「（推定）」が付かないことを担保する。
-    """
-    lanes = read_lanes({"highway": "primary", "lanes": "4", "oneway": False})
-    # タプルにまとめて比較すると、3つの値を1行で確かめられる
-    # （Ruby の expect([a, b, c]).to eq([4, 2, false]) と同じ）。
-    assert (lanes.total, lanes.per_direction, lanes.estimated) == (4, 2, False)
-
-
-def test_read_lanes_oneway_tag_is_per_direction():
-    """一方通行では lanes がそのまま片側の車線数になること（2 で割らない）。
-
-    OSM の仕様で、一方通行の lanes は「その方向の車線数」を表すため。
-    """
-    lanes = read_lanes({"highway": "primary", "lanes": "3", "oneway": True})
-    assert (lanes.total, lanes.per_direction) == (3, 3)
-
-
-def test_read_lanes_estimates_from_highway():
-    """タグがないとき、道路種別から推定し、推定であることを記録すること。
-
-    primary は実データで合計4車線が大半 → 片側2車線と推定する。
-    estimated=True によって、画面の理由文に「（推定）」が付く（根拠の透明性）。
-    """
-    lanes = read_lanes({"highway": "primary", "oneway": False})
-    assert (lanes.total, lanes.per_direction, lanes.estimated) == (4, 2, True)
-
-
-def test_read_lanes_estimate_for_divided_road():
-    """上下線が分かれた幹線道路（一方通行2本で表現される）でも、正しく推定できること。
-
-    【回帰テスト】最初の実装では推定表を「合計車線数」で持っていたため、
-    一方通行の trunk が「片側4車線（推定）」と過大に判定されるバグがあった。
-    推定表を「片側の車線数」に直したことで、片側2車線と判定されることを担保する。
-    """
-    lanes = read_lanes({"highway": "trunk", "oneway": True})
-    assert (lanes.total, lanes.per_direction) == (2, 2)
-
-
-def test_read_lanes_does_not_guess_residential():
-    """生活道路は、タグがなければ推定しない（None を返す）こと。
-
-    生活道路が1車線か2車線かは種別だけでは判断できないため。
-    ここで推定してしまうと、NarrowRoadFactor（狭い道）が根拠なく発動してしまう。
-    """
-    # `is None` で「None そのものか」を確かめている（Ruby の be_nil）。
-    assert read_lanes({"highway": "residential"}) is None
-
 
 # ===========================================================================
 # RoadClassFactor（道路種別）

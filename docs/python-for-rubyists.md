@@ -7,13 +7,13 @@ backend のコードに出てくる Python 固有の書き方を、Ruby と対�
 
 | 項目 | Python | Ruby | 使っている場所 |
 |---|---|---|---|
-| **空のリストは偽** | `if items:` は「空でなければ」 | `[]` は真。`items.any?` / `!items.empty?` と書く | `factors.py`, `caution.py` |
-| **join の向き** | `"・".join(items)`（区切り文字側のメソッド） | `items.join("・")` | `caution.py`, `export.py` |
+| **空のリストは偽** | `if items:` は「空でなければ」 | `[]` は真。`items.any?` / `!items.empty?` と書く | `roads.py`, `caution.py` |
+| **join の向き** | `"・".join(items)`（区切り文字側のメソッド） | `items.join("・")` | `roads.py`, `export.py` |
 | **round は偶数丸め** | `round(93.25, 1)` → `93.2`、`round(90.5)` → `90` | `93.25.round(1)` → `93.3`、`90.5.round` → `91` | `export.py`, `caution.py` |
 | **デフォルト引数は1回だけ評価** | `def f(x=[])` の `[]` は全呼び出しで共有される | 呼び出しのたびに評価し直す | `score.py`（読むだけなので安全） |
-| **割り算** | `4 / 2` → `2.0`（常に小数）、整数は `//` | 整数同士の `/` は切り捨て | `factors.py` |
+| **割り算** | `4 / 2` → `2.0`（常に小数）、整数は `//` | 整数同士の `/` は切り捨て | `roads.py` |
 | **戻り値** | `return` がなければ `None` | 最後の式が戻り値 | 全体 |
-| **None との比較** | `x is None` | `x.nil?` | `factors.py` |
+| **None との比較** | `x is None` | `x.nil?` | `roads.py` |
 
 ## データ構造
 
@@ -34,13 +34,13 @@ backend のコードに出てくる Python 固有の書き方を、Ruby と対�
 | Python | Ruby | 使っている場所 |
 |---|---|---|
 | `[f(x) for x in xs]` | `xs.map { \|x\| f(x) }` | 各所（リスト内包表記） |
-| `[f(x) for x in xs if c(x)]` | `xs.select { \|x\| c(x) }.map { \|x\| f(x) }` | `factors.py` の `read_lanes` |
+| `[f(x) for x in xs if c(x)]` | `xs.select { \|x\| c(x) }.map { \|x\| f(x) }` | `roads.py` の `read_lanes` |
 | `max(xs, key=f)` | `xs.max_by { \|x\| f(x) }` | `factors.py`, `caution.py` |
-| `max(xs, default=0)` | `xs.max \|\| 0` | `caution.py` の `road_rank` |
+| `max(xs, default=0)` | `xs.max \|\| 0` | `roads.py` の `road_rank` |
 | `min(f(x) for x in xs)` | `xs.map { \|x\| f(x) }.min` | `routing.py`（ジェネレータ式） |
 | `zip(xs[:-1], xs[1:])` | `xs.each_cons(2)` | `routing.py`, `caution.py` |
 | `xs[:-1]` / `xs[1:]` | `xs[0...-1]` / `xs[1..]` | 同上（スライス） |
-| `xs[-1]` | `xs[-1]` / `xs.last` | `caution.py` |
+| `xs[-1]` | `xs[-1]` / `xs.last` | `roads.py` |
 | `for a, b in pairs:` | `pairs.each { \|a, b\| }` | 各所（分解して受け取る） |
 | `for *_, e in triples:` | `triples.each { \|*_, e\| }` | `caution.py` |
 | `Counter(xs)` | `xs.tally` | `scripts/inspect_graph.py` |
@@ -64,7 +64,7 @@ backend のコードに出てくる Python 固有の書き方を、Ruby と対�
 | `x if cond else y` | `cond ? x : y` | 各所 |
 | `a and b` / `a or b` / `not a` | `a && b` / `a \|\| b` / `!a` | 各所 |
 | `0 <= x <= 1` | `x.between?(0, 1)` | テスト |
-| `try: ... except E: ...` | `begin ... rescue E ... end` | `factors.py` |
+| `try: ... except E: ...` | `begin ... rescue E ... end` | `roads.py` |
 
 ## モジュール・ファイル
 

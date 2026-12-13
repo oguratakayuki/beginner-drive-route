@@ -4,22 +4,30 @@
 B に集まる道路の種別から、初心者が注意すべき地点を判定する。
 日本は左側通行なので、対向車線を横切る「右折」を特に重視する。
 
+角度の計算・「大きな道路」や合流の判定は、練習できる動作（practice.py）とも共通なので
+roads.py にある。
+
 このファイルの構成:
-  1. 角度の計算（純粋関数）
-  2. 「大きな道路」の判定
-  3. 判定ルール（純粋関数。テストしやすいようグラフに依存させない）
-  4. ルート全体への適用
+  1. 判定ルール（純粋関数。テストしやすいようグラフに依存させない）
+  2. ルート全体への適用
 """
 
 from dataclasses import dataclass, field
-from typing import Any
 
 import networkx as nx
-import osmnx as ox
 
-from saferoute.geo import edge_coords
+from saferoute.roads import (
+    NodeAttr,
+    Road,
+    approach_bearing,
+    departure_bearing,
+    describe_road,
+    is_major,
+    is_merge,
+    road_size,
+    turn_angle,
+)
 from saferoute.routing import Route
-from saferoute.scoring.factors import ROAD_CLASS_LABEL, as_list, base_highway, read_lanes
 
 # --- しきい値（仮説値） ---
 TURN_MIN_DEG = 45  # これ未満の方向変化は「道なり」とみなし、曲がったと扱わない
@@ -30,128 +38,7 @@ COMPLEX_JUNCTION_STREETS = 5  # 接続道路数がこれ以上なら五差路以
 ACCIDENT_HOTSPOT_SCORE = 0.5
 
 # ---------------------------------------------------------------------------
-# 1. 角度の計算
-# ---------------------------------------------------------------------------
-
-
-def turn_angle(bearing_in: float, bearing_out: float) -> float:
-    """進入方位と退出方位から、曲がる角度を -180〜+180 度で返す。
-
-    方位（bearing）は北=0°から時計回りの角度なので、
-    差がプラスなら右折、マイナスなら左折になる。
-    例: 北向き(0°)で進入し東向き(90°)に出る → +90（右折）
-        350° で進入し 10° に出る → +20（単純な差の -340 ではない）
-    """
-    # % は剰余。Python の % は Ruby と同じく「割る数の符号」に合わせた結果を返すので、
-    # 負の数でも 0〜359 の範囲に収まる（-340 % 360 = 20）。
-    # +540（=360+180）してから % 360 し、最後に 180 を引くことで -180〜+180 にそろえている。
-    return (bearing_out - bearing_in + 540) % 360 - 180
-
-
-def _bearing(p: tuple[float, float], q: tuple[float, float]) -> float:
-    """点 p から点 q への方位（度）。点は (経度, 緯度)。"""
-    # p[0] は経度、p[1] は緯度。OSMnx の関数は (緯度, 経度) の順で受け取るので入れ替えて渡す。
-    # 戻り値は NumPy の数値型なので、float(...) で Python の float にそろえている。
-    return float(ox.bearing.calculate_bearing(p[1], p[0], q[1], q[0]))
-
-
-def approach_bearing(graph: nx.MultiDiGraph, u: int, v: int, key: int) -> float:
-    """区間 u→v を通って v に入るときの進行方位（v の直前の線分から計算）。
-
-    区間全体の始点→終点で計算すると、カーブした道で実際の向きとずれるため。
-    """
-    coords = edge_coords(graph, u, v, key)
-    # 負の添字は「後ろから数える」（Ruby と同じ）。coords[-2] は最後から2番目、coords[-1] は最後。
-    return _bearing(coords[-2], coords[-1])
-
-
-def departure_bearing(graph: nx.MultiDiGraph, u: int, v: int, key: int) -> float:
-    """区間 u→v で u を出るときの進行方位（u の直後の線分から計算）。"""
-    coords = edge_coords(graph, u, v, key)
-    return _bearing(coords[0], coords[1])
-
-
-# ---------------------------------------------------------------------------
-# 2. 「大きな道路」の判定
-# ---------------------------------------------------------------------------
-# 福岡市中央区の OSM では、明治通り（片側2〜4車線）や城南線（片側2車線）が
-# tertiary に分類されている。道路種別だけでは「大きな道路」を判定できないため、
-# 種別が secondary 以上、または片側2車線以上の道路を「大きな道路」とみなす。
-
-# 道路種別の「格」の順位。生活道路などは 0。
-ROAD_RANK: dict[str, int] = {
-    "trunk": 4,
-    "primary": 3,
-    "secondary": 2,
-    "tertiary": 1,
-}
-MAJOR_RANK = ROAD_RANK["secondary"]
-MAJOR_LANES_PER_DIRECTION = 2
-
-# 道路区間の属性辞書（OSMnx のエッジ属性）。型エイリアスで「道路」という意味の名前を付けている。
-Road = dict[str, Any]
-
-
-def road_rank(highway: Any) -> int:
-    """道路種別のランク。リストなら最も高いもの。"""
-    # max(ジェネレータ式, default=0) は「要素の最大値。要素が1つもなければ 0」。
-    # Ruby で書くと as_list(highway).map { |hw| ROAD_RANK.fetch(base_highway(hw), 0) }.max || 0
-    # （Python の max は空だとエラーになるので、default を指定している）。
-    return max((ROAD_RANK.get(base_highway(hw), 0) for hw in as_list(highway)), default=0)
-
-
-def lanes_per_direction(road: Road) -> int:
-    """片側の車線数（不明なら 0）。"""
-    lanes = read_lanes(road)
-    # `if lanes` は「lanes が None でなければ」。dataclass のインスタンスは常に真になる。
-    return lanes.per_direction if lanes else 0
-
-
-def is_major(road: Road) -> bool:
-    """大きな道路かどうか（secondary 以上、または片側2車線以上）。"""
-    # 式を丸括弧で囲むと、途中で改行できる（Ruby は演算子で終われば次の行に続けられる）。
-    return (
-        road_rank(road.get("highway")) >= MAJOR_RANK
-        or lanes_per_direction(road) >= MAJOR_LANES_PER_DIRECTION
-    )
-
-
-def road_size(road: Road) -> tuple[bool, int, int]:
-    """道路の大きさを比べるためのキー（大きな道路か → 種別ランク → 片側車線数 の順）。
-
-    タプル同士は先頭の要素から順に比較される（Ruby の配列の <=> と同じ）。
-    そのため max(roads, key=road_size) で「まず大きな道路か、同じなら種別、さらに同じなら車線数」
-    の優先順位で最大のものを選べる。bool は False < True として比較される。
-    """
-    return (is_major(road), road_rank(road.get("highway")), lanes_per_direction(road))
-
-
-def describe_road(road: Road) -> str:
-    """説明文用の道路名。
-
-    例: '明治通り（片側3車線）'、名前が無ければ '主な市道（tertiary・片側2車線）'
-    """
-    details: list[str] = []
-    name = as_list(road.get("name"))
-    if name:  # 空リストでなければ（名前があれば）
-        text = str(name[0])
-    else:
-        # max(リスト, key=関数, default=値)：Ruby の max_by に、空のときの値を加えたもの。
-        top = max(as_list(road.get("highway")), key=road_rank, default="unknown")
-        text = ROAD_CLASS_LABEL.get(base_highway(top), "その他の道路")
-        details.append(top)
-
-    lanes = lanes_per_direction(road)
-    if lanes >= MAJOR_LANES_PER_DIRECTION:
-        details.append(f"片側{lanes}車線")
-    # '・'.join(details) は「details の要素を '・' でつなぐ」。
-    # 【Ruby との違い】Ruby は details.join('・') と配列側のメソッドだが、
-    # Python は区切り文字側のメソッド。
-    return f"{text}（{'・'.join(details)}）" if details else text
-
-
-# ---------------------------------------------------------------------------
-# 3. 判定ルール
+# 1. 判定ルール
 # ---------------------------------------------------------------------------
 
 
@@ -171,17 +58,6 @@ class JunctionContext:
     # 事故データ（読み込んでいなければ 0）。既定値があるので、テストでは省略できる
     accident_count: int = 0
     accident_score: float = 0.0
-
-
-def is_merge(in_road: Road, out_road: Road) -> bool:
-    """大きな道路への合流か。大きな道路どうしでも、種別の格が上がるなら合流とみなす。
-
-    同じ道路で車線数だけ変わる場合は合流ではないので、車線数の増加は見ない。
-    「このルートで練習できること」（practice.py）でも同じ条件で数える。
-    """
-    in_rank = road_rank(in_road.get("highway"))
-    out_rank = road_rank(out_road.get("highway"))
-    return is_major(out_road) and (not is_major(in_road) or out_rank > in_rank)
 
 
 def judge(ctx: JunctionContext) -> list[tuple[str, str]]:
@@ -214,7 +90,7 @@ def judge(ctx: JunctionContext) -> list[tuple[str, str]]:
 
 
 # ---------------------------------------------------------------------------
-# 4. ルート全体への適用
+# 2. ルート全体への適用
 # ---------------------------------------------------------------------------
 
 
@@ -262,8 +138,8 @@ def find_cautions(graph: nx.MultiDiGraph, route: Route) -> list[Caution]:
             out_road=graph.edges[edge_out],
             major_road=_major_road_at(graph, node),
             street_count=graph.nodes[node].get("street_count", 0),
-            accident_count=graph.nodes[node].get("accident_count", 0),
-            accident_score=graph.nodes[node].get("accident_score", 0.0),
+            accident_count=graph.nodes[node].get(NodeAttr.ACCIDENT_COUNT, 0),
+            accident_score=graph.nodes[node].get(NodeAttr.ACCIDENT_SCORE, 0.0),
         )
         found = judge(ctx)
         if not found:  # 当てはまる種別がなければ（空リストは偽）、この地点は飛ばす

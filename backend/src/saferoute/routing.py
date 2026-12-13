@@ -21,6 +21,8 @@ import networkx as nx
 import numpy as np
 import osmnx as ox
 
+from saferoute.roads import EdgeAttr, NodeAttr
+
 # α の既定値。六本松→天神の比較（scripts/compare_alpha.py）で、
 # 遠回り +13% で幹線道路の走行距離を 1,276m → 74m に減らせた値。
 DEFAULT_ALPHA = 2.0
@@ -50,7 +52,9 @@ class Route:
 def edge_cost(edge: dict[str, Any], alpha: float) -> float:
     """1本の道路区間のコスト（メートル相当）。"""
     # .get(キー, 既定値)：事故データを読み込んでいないグラフでは属性がないので 0 とみなす
-    return edge["length"] * (1 + alpha * edge["risk"]) + alpha * edge.get("junction_penalty_m", 0.0)
+    return edge["length"] * (1 + alpha * edge[EdgeAttr.RISK]) + alpha * edge.get(
+        EdgeAttr.JUNCTION_PENALTY_M, 0.0
+    )
 
 
 @dataclass(frozen=True)
@@ -147,7 +151,7 @@ def route_from_nodes(graph: nx.MultiDiGraph, nodes: list[int], alpha: float) -> 
     # a = b = c = 0.0 は3つの変数をまとめて 0.0 で初期化する（数値は変更不可なので共有しても安全）。
     length = risk_length = high_risk_length = 0.0
     # 通る交差点の事故（sum に式を渡すと、その合計。Ruby の nodes.sum { |n| ... }）
-    accident_count = sum(graph.nodes[n].get("accident_count", 0) for n in nodes)
+    accident_count = sum(graph.nodes[n].get(NodeAttr.ACCIDENT_COUNT, 0) for n in nodes)
     # 隣り合う2ノードを順に取り出す。Ruby の nodes.each_cons(2) { |u, v| ... } と同じ。
     #   nodes[:-1] … 最後の要素を除いたリスト（スライス。Ruby の nodes[0...-1]）
     #   nodes[1:]  … 先頭の要素を除いたリスト（Ruby の nodes[1..]）
@@ -158,10 +162,10 @@ def route_from_nodes(graph: nx.MultiDiGraph, nodes: list[int], alpha: float) -> 
         key, edge = _cheapest_parallel_edge(graph, u, v, alpha)
         edges.append((u, v, key))
         length += edge["length"]
-        risk_length += edge["length"] * edge["risk"]
-        if edge["risk"] >= HIGH_RISK_THRESHOLD:
+        risk_length += edge["length"] * edge[EdgeAttr.RISK]
+        if edge[EdgeAttr.RISK] >= HIGH_RISK_THRESHOLD:
             high_risk_length += edge["length"]
-        accident_count += edge.get("accident_count", 0)
+        accident_count += edge.get(EdgeAttr.ACCIDENT_COUNT, 0)
 
     return Route(
         alpha=alpha,

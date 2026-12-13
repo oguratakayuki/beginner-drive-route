@@ -1,147 +1,28 @@
 """caution（要注意ポイント）のテスト。
 
 [このファイルが担保すること]
-1. 角度計算：方位の差から「何度、右/左に曲がるか」を正しく求めること（0° をまたぐ場合も含む）
-2. 大きな道路の判定：OSM の種別だけでなく車線数も見て判定すること
-   （福岡では明治通り・城南線が tertiary に分類されているため）
-3. 判定ルール：4種類（右折・合流・鋭角カーブ・複雑な交差点）が、当てはまるときだけ出ること
-4. 全体の流れ：グラフ上のルートから、正しい地点・角度・種別が取り出されること
+1. 判定ルール：4種類（右折・合流・鋭角カーブ・複雑な交差点）と事故の多い交差点が、
+   当てはまるときだけ出ること
+2. 全体の流れ：グラフ上のルートから、正しい地点・角度・種別が取り出されること
+（角度計算・大きな道路の判定は roads.py に移したので、tests/test_roads.py で確かめる）
 
 [テストの組み立て方]
-1〜3 はグラフを使わない純粋関数なので、値を直接渡して確かめる。
-4 だけは小さな十字路のグラフを手で作って確かめる。
+1 はグラフを使わない純粋関数なので、値を直接渡して確かめる。
+2 だけは小さな十字路のグラフを手で作って確かめる。
 """
 
 import networkx as nx
-import pytest
 
 # Shapely の LineString は「折れ線」を表す図形オブジェクト（OSMnx の geometry と同じ型）。
-from shapely.geometry import LineString
-
 from saferoute.caution import (
     JunctionContext,
-    approach_bearing,
-    describe_road,
     find_cautions,
-    is_major,
     judge,
-    road_rank,
-    turn_angle,
 )
 from saferoute.routing import find_route
 
 # ===========================================================================
-# 1. 角度計算
-# ===========================================================================
-
-
-@pytest.mark.parametrize(
-    ("bearing_in", "bearing_out", "expected"),
-    [
-        (0, 90, 90),  # 北向きで入り東向きに出る → 右へ90°（右折）
-        (0, 270, -90),  # 北向きで入り西向きに出る → 左へ90°（左折）
-        (350, 10, 20),  # 0° をまたぐ：単純な差は -340 だが、正しくは右へ20°
-        (90, 90, 0),  # 同じ向き → 直進
-        (0, 150, 150),  # 右へ150°（鋭角の右折）
-    ],
-)
-def test_turn_angle(bearing_in, bearing_out, expected):
-    """方位の差を -180〜+180 に正規化し、プラス=右折・マイナス=左折になること。
-
-    担保すること: 角度が循環する量（359° の次が 0°）でも、曲がる向きと大きさを取り違えないこと。
-    ここを間違えると、右折と左折が逆に判定される。
-    """
-    assert turn_angle(bearing_in, bearing_out) == pytest.approx(expected)
-
-
-def test_approach_bearing_uses_last_segment_of_curved_road():
-    """カーブした道では、交差点に入る直前の線分から進入方位を求めること。
-
-    テスト用の道（ノード1 → ノード2）:
-
-          ● 2 (130.001, 33.001)
-          ▲
-          │ ← 最後の線分は北向き
-      1 ──┘
-      (130.000, 33.000) → (130.001, 33.000) と東へ進み、最後に北へ曲がる
-
-    始点と終点を直線で結ぶと「北東（約40°）」になるが、
-    実際に交差点へ入る向きは「北（0°）」。0° 付近になることを確かめる。
-    """
-    g = nx.MultiDiGraph()
-    g.add_node(1, x=130.000, y=33.000)
-    g.add_node(2, x=130.001, y=33.001)
-    g.add_edge(1, 2, geometry=LineString([(130.000, 33.000), (130.001, 33.000), (130.001, 33.001)]))
-    # approx(0, abs=1) は「0 との差が 1 以内なら一致」（球面上の計算なので厳密に 0 にはならない）。
-    assert approach_bearing(g, 1, 2, 0) == pytest.approx(0, abs=1)
-
-
-@pytest.mark.parametrize(
-    ("highway", "expected"),
-    [
-        ("trunk", 4),
-        ("primary_link", 3),  # ランプは本線と同じランク
-        ("residential", 0),  # 表にない種別は 0
-        (["tertiary", "secondary"], 2),  # リストなら高い方
-    ],
-)
-def test_road_rank(highway, expected):
-    """道路種別の「格」の順位が正しく、リストやランプにも対応していること。
-
-    合流の判定（格が上がる方向への進入）で使う。
-    """
-    assert road_rank(highway) == expected
-
-
-# ===========================================================================
-# 2. 大きな道路の判定
-# ===========================================================================
-
-
-@pytest.mark.parametrize(
-    ("road", "expected"),
-    [
-        ({"highway": "secondary", "oneway": False}, True),  # 種別が secondary 以上 → 大きい
-        ({"highway": "tertiary", "lanes": "4", "oneway": False}, True),  # 城南線・明治通りの形
-        ({"highway": "tertiary", "lanes": "2", "oneway": False}, False),  # 普通の市道
-        ({"highway": "residential", "oneway": False}, False),  # 生活道路
-    ],
-)
-def test_is_major(road, expected):
-    """「secondary 以上、または片側2車線以上」を大きな道路と判定すること。
-
-    【回帰テスト】最初は種別（secondary 以上）だけで判定していたため、
-    明治通り（tertiary・片側2〜4車線）での右折が1件も検出されなかった。
-    2行目のケースが、その修正（車線数も見る）を担保している。
-    """
-    # `is True` / `is False` で、真偽値そのものであることまで確かめている。
-    assert is_major(road) is expected
-
-
-@pytest.mark.parametrize(
-    ("road", "expected"),
-    [
-        # 名前があれば名前を使い、片側2車線以上なら車線数を添える
-        (
-            {"highway": "tertiary", "lanes": "6", "oneway": False, "name": "明治通り"},
-            "明治通り（片側3車線）",
-        ),
-        # 名前がなければ日本語の種別名と OSM の種別。片側1車線なら車線数は書かない
-        ({"highway": "secondary", "lanes": "2", "oneway": False}, "県道（secondary）"),
-        # 名前がなく、片側2車線以上なら、種別と車線数を「・」でつなぐ
-        ({"highway": "tertiary", "lanes": "4", "oneway": False}, "主な市道（tertiary・片側2車線）"),
-    ],
-)
-def test_describe_road(road, expected):
-    """画面に出す説明文の道路名が、名前・種別・車線数から組み立てられること。
-
-    担保すること: 利用者が「どの道のことか」を読み取れる表記になっていること。
-    """
-    assert describe_road(road) == expected
-
-
-# ===========================================================================
-# 3. 判定ルール（judge）
+# 1. 判定ルール（judge）
 # ===========================================================================
 
 # 判定ルールのテストで使う道路の見本（OSMnx の属性辞書の形）。
@@ -262,7 +143,7 @@ def test_multiple_kinds_at_one_point():
 
 
 # ===========================================================================
-# 4. ルート全体（find_cautions）
+# 2. ルート全体（find_cautions）
 # ===========================================================================
 
 

@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 
 from saferoute.db import make_engine
 from saferoute.road_store import undirected_edges
+from saferoute.roads import EdgeAttr, GraphAttr, NodeAttr
 
 # logging は Ruby の Logger に当たる。モジュールごとに名前付きのロガーを作るのが慣習。
 logger = logging.getLogger(__name__)
@@ -154,8 +155,8 @@ def apply_accident_counts(graph: nx.MultiDiGraph, counts: AccidentCounts) -> nx.
     for node, data in graph.nodes(data=True):
         count = counts.nodes.get(node, 0)
         relative_risk = posterior_rate(count, 1.0, node_prior) / node_prior.mean
-        data["accident_count"] = count
-        data["accident_score"] = relative_risk_score(relative_risk)
+        data[NodeAttr.ACCIDENT_COUNT] = count
+        data[NodeAttr.ACCIDENT_SCORE] = relative_risk_score(relative_risk)
 
     # --- 道路区間（機会の量 = 長さ） ---
     # 1本にまとめた区間の (u, v, key, 長さ) の一覧。road_store と同じまとめ方にする
@@ -168,10 +169,10 @@ def apply_accident_counts(graph: nx.MultiDiGraph, counts: AccidentCounts) -> nx.
         # 逆向きのエッジ（v→u）は、まとめた側の (v, u, key) で件数を引く
         count = counts.edges.get((u, v, key), counts.edges.get((v, u, key), 0))
         relative_risk = posterior_rate(count, data["length"], edge_prior) / edge_prior.mean
-        data["accident_count"] = count
-        data["accident_score"] = relative_risk_score(relative_risk)
+        data[EdgeAttr.ACCIDENT_COUNT] = count
+        data[EdgeAttr.ACCIDENT_SCORE] = relative_risk_score(relative_risk)
 
-    graph.graph["accident_period"] = counts.period
+    graph.graph[GraphAttr.ACCIDENT_PERIOD] = counts.period
     return graph
 
 
