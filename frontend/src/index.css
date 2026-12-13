@@ -203,6 +203,11 @@ body,
   color: var(--muted);
 }
 
+/* 事故データなしで動いているときなど、利用者に知っておいてほしい注意 */
+.note.warning {
+  color: #8a1c12;
+}
+
 .side-panel footer {
   border-top: 1px solid var(--border);
   padding-top: 12px;

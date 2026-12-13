@@ -1,4 +1,6 @@
-"""spot_store（練習シーンの候補地を DB に保存し、読む）のテスト。Docker の DB が必要。
+"""spot_store（練習シーンの候補地を DB に保存し、読む）のテスト。
+
+最後の1件以外は Docker の DB が必要。
 
 [このファイルが担保すること]
 - 保存し直すと、前回の候補が消えて今回の分だけになること
@@ -6,13 +8,16 @@
 - 読んだ候補地を交差点に対応づけ、同じ交差点の候補と、道路から遠い候補を除くこと
   （除き方そのものは test_waypoints.py の pick_candidates で確かめている。
    ここでは SQL の並び順と、つなぎ込みを確かめる）
+- DB を読めないときは、DB のライブラリの例外ではなく CandidateSourceError にすること
 """
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session
 
 from saferoute.core.routing import NodeIndex
 from saferoute.core.spots import PracticeSpot
+from saferoute.core.waypoints import CandidateSourceError
 from saferoute.infra.db import Spot
 from saferoute.infra.spot_store import DbCandidateFinder, save_spots
 
@@ -66,3 +71,17 @@ def test_find_orders_by_detour_and_dedupes(session, area_graph):
 
     assert [c.name for c in found] == ["店3", "店1"]
     assert [c.node for c in found] == [3, 2]
+
+
+def test_find_without_db_raises_candidate_source_error(area_graph):
+    """DB に接続できないときは、CandidateSourceError を投げること（DB は不要）。
+
+    接続先を、誰も待ち受けていないポートにする。
+    担保すること: 呼ぶ側（API）が SQLAlchemy の例外を知らずに、503 を返せること。
+    """
+    unreachable = create_engine("postgresql+psycopg://x:x@127.0.0.1:1/x")
+    with Session(unreachable) as session:
+        finder = DbCandidateFinder(session, NodeIndex(area_graph))
+
+        with pytest.raises(CandidateSourceError):
+            finder.find("convenience", origin=(33.584, 130.385), destination=EAST)

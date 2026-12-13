@@ -221,9 +221,15 @@ function RouteDetails({
             )}
           </tbody>
         </table>
-        {summary.accident_period && (
+        {summary.accident_period ? (
           <p className="note">
             事故の記録：通る交差点・道路区間で {summary.accident_period} に起きた人身事故の件数
+          </p>
+        ) : (
+          // 事故データを読み込めずに backend が起動したとき。安全のための案内なので、
+          // 「事故を考慮していない」ことを黙らずに知らせる
+          <p className="note warning">
+            ※ 事故データを読み込めていないため、事故の多い場所は考慮していません
           </p>
         )}
         <label className="toggle">

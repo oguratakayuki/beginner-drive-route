@@ -9,7 +9,6 @@ CSV がなければ backend/data/raw/accidents/ にダウンロードする（1�
 """
 
 import argparse
-import urllib.request
 from collections import Counter
 from itertools import batched
 from pathlib import Path
@@ -27,7 +26,7 @@ from saferoute.core.accidents import (
 )
 from saferoute.infra.accident_store import read_rows, upsert_accidents
 from saferoute.infra.db import Accident, make_engine
-from saferoute.infra.fetch import load_area
+from saferoute.infra.fetch import download_file, load_area
 
 RAW_DIR = DATA_DIR / "raw" / "accidents"
 YEARS = range(2019, 2026)  # 2019〜2025（range の終わりは含まない。Ruby の 2019...2026）
@@ -40,11 +39,10 @@ def ensure_csv(year: int) -> Path:
     """その年の CSV のパスを返す。なければダウンロードする。"""
     path = RAW_DIR / f"honhyo_{year}.csv"
     if not path.exists():
-        RAW_DIR.mkdir(parents=True, exist_ok=True)
         url = OPENDATA_URL.format(year=year)
         print(f"  ダウンロード: {url}")
-        # urlretrieve(URL, 保存先) は Ruby の URI.open(url) { |f| File.write(path, f.read) }
-        urllib.request.urlretrieve(url, path)
+        # 途中で切れても壊れたファイルを残さない（次の実行で、途中までの CSV を使わないように）
+        download_file(url, path)
     return path
 
 

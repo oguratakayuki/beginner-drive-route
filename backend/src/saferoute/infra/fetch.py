@@ -17,6 +17,7 @@ import json
 import logging
 import pickle
 import time
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -159,30 +160,91 @@ nwr["amenity"="parking"](area.pref);
 out geom tags;
 """
 
-# Overpass は混雑すると 429 / 502 / 504 を返す。待ち時間を倍にしながら、この回数まで試す
-MAX_ATTEMPTS = 5
-FIRST_WAIT_SECONDS = 30
-
 
 def download_spot_elements(path: Path) -> None:
     """Overpass API から福岡県のコンビニと駐車場を取得し、JSON のまま保存する。"""
-    wait = FIRST_WAIT_SECONDS
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        response = requests.post(OVERPASS_URL, data={"data": OVERPASS_QUERY}, timeout=400)
-        # 混雑による失敗なら、待ってからやり直す（指数バックオフ。待ち時間を毎回倍にする）
-        if response.status_code in (429, 502, 504) and attempt < MAX_ATTEMPTS:
-            logger.warning(
-                "Overpass が混雑しています（%s）。%d秒後に再試行", response.status_code, wait
-            )
-            time.sleep(wait)
-            wait *= 2
-            continue
-        response.raise_for_status()  # それ以外のエラーは例外にする（Ruby の Net::HTTP の value）
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(response.content)
-        return
+    response = _request_with_retry("POST", OVERPASS_URL, data={"data": OVERPASS_QUERY}, timeout=400)
+    _save_atomically(path, [response.content])
 
 
 def load_spot_elements(path: Path) -> list[dict[str, Any]]:
     """保存した Overpass の JSON から、要素（node / way / relation）の一覧を読む。"""
     return json.loads(path.read_text(encoding="utf-8"))["elements"]
+
+
+# ===========================================================================
+# ダウンロードの共通処理（やり直し・途中で失敗したときに壊れたファイルを残さない）
+# ===========================================================================
+
+# 混雑・一時的な不調を表す応答（429 は「問い合わせが多すぎる」、5xx は「サーバー側の都合」）。
+# Overpass は混雑すると 429 / 502 / 504 を返す
+RETRY_STATUSES = {429, 502, 503, 504}
+# 待ち時間を倍にしながら（30秒 → 60秒 → …）、この回数まで試す（指数バックオフ）
+MAX_ATTEMPTS = 5
+FIRST_WAIT_SECONDS = 30
+
+
+def download_file(url: str, path: Path) -> None:
+    """URL のファイルをダウンロードして保存する（事故データの CSV など、大きなファイル用）。
+
+    stream=True で少しずつ受け取り、メモリにまとめて載せない。
+    受け取っている途中で接続が切れたときは、やり直さずに例外にする（壊れたファイルは残らない）。
+    """
+    response = _request_with_retry("GET", url, stream=True, timeout=60)
+    # iter_content は、受け取ったデータを決まった大きさ（ここでは 1MB）ずつ返す
+    # （1 << 20 は 2 の 20 乗 = 1,048,576。Ruby でも同じ書き方）
+    _save_atomically(path, response.iter_content(chunk_size=1 << 20))
+
+
+def _request_with_retry(method: str, url: str, **kwargs: Any) -> requests.Response:
+    """HTTP の問い合わせを、混雑・接続の失敗のときは待ってからやり直す。
+
+    やり直すもの：RETRY_STATUSES の応答、接続できない（ConnectionError）、
+                  応答がない（Timeout）。
+    やり直さないもの：それ以外のエラーの応答（404 など）。すぐに例外にする。
+    MAX_ATTEMPTS 回試してもだめなら、最後の失敗を例外にする。
+    `**kwargs` は名前付き引数をまとめて受け取り、そのまま requests に渡す（Ruby の **opts）。
+    """
+    wait = FIRST_WAIT_SECONDS
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        is_last = attempt == MAX_ATTEMPTS
+        try:
+            response = requests.request(method, url, **kwargs)
+        except (requests.ConnectionError, requests.Timeout) as error:
+            if is_last:
+                raise  # 引数なしの raise は、今捕まえた例外をそのまま投げ直す（Ruby の raise）
+            reason = f"接続できません: {type(error).__name__}"
+        else:  # try の中で例外が起きなかったとき（Ruby の begin / rescue / else と同じ）
+            if response.status_code not in RETRY_STATUSES or is_last:
+                # エラーの応答なら例外にする（Ruby の Net::HTTP の value）
+                response.raise_for_status()
+                return response
+            reason = f"混雑しています: {response.status_code}"
+        logger.warning(
+            "%s（%s）。%d秒後に再試行（%d/%d回目）", url, reason, wait, attempt, MAX_ATTEMPTS
+        )
+        time.sleep(wait)
+        wait *= 2
+    # range の最後の回は、上で return か raise をするので、ここには来ない
+    raise AssertionError("ここには来ない")
+
+
+def _save_atomically(path: Path, chunks: Iterable[bytes]) -> None:
+    """一時ファイル（○○.part）に書き終えてから、本来の名前に変える。
+
+    途中で失敗したら一時ファイルを消すので、本来の名前のファイルは「完全なもの」か「ない」かの
+    どちらかになる。壊れたファイルが残ると、次の実行で「もう取得済み」と判断して使ってしまうため。
+    Path.replace は名前の変更（同じディスクの中なら一瞬で終わり、途中の状態がない）。
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + ".part")
+    try:
+        with open(partial, "wb") as f:
+            for chunk in chunks:
+                f.write(chunk)
+        partial.replace(path)
+    except BaseException:
+        # BaseException は Ctrl+C（KeyboardInterrupt）も含むすべての例外の親。
+        # 中断されたときも一時ファイルを消してから、例外をそのまま投げ直す（Ruby の ensure に近い）
+        partial.unlink(missing_ok=True)
+        raise

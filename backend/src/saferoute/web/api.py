@@ -22,6 +22,7 @@
 
 # contextlib.asynccontextmanager は「前処理 → yield → 後処理」の形の関数を作るデコレータ。
 # Ruby で言えば、ブロックを yield する前後に処理を書くメソッドに近い。
+import logging
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from functools import cache
@@ -30,8 +31,8 @@ from functools import cache
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import Engine
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from saferoute.app.network import RoadNetwork, load_network
@@ -42,7 +43,7 @@ from saferoute.app.service import (
     plan_route,
 )
 from saferoute.core.routing import DEFAULT_ALPHA
-from saferoute.core.waypoints import CandidateFinder
+from saferoute.core.waypoints import CandidateFinder, CandidateSourceError
 from saferoute.infra.db import make_engine
 from saferoute.infra.spot_store import DbCandidateFinder
 from saferoute.web.export import GeoJSON, plan_to_geojson
@@ -55,11 +56,26 @@ from saferoute.web.export import GeoJSON, plan_to_geojson
 # 事故件数は DB から読む。DB が動いていなければ、事故を考慮せずに起動する。
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # saferoute の警告（事故データを読めなかった、など）を、uvicorn のログと同じ形で出す。
+    # 設定しないと、ロガーの名前や重要度なしの文面だけが出て、見落としやすい
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
     app.state.network = load_network()
     yield  # ここでサーバーが動き続ける。yield の後に書いた処理は終了時に実行される
 
 
 app = FastAPI(title="初心者ドライバー向け練習ルート API", lifespan=lifespan)
+
+UNEXPECTED_ERROR_MESSAGE = "サーバーで想定外のエラーが起きました。時間をおいてやり直してください"
+
+
+# @app.exception_handler(例外の型)：どこでも捕まえなかった例外を、ここで応答に変える
+# （Rails の rescue_from に相当）。Exception はすべての例外の親なので「想定外のすべて」を受ける。
+# 既定では 500 と英語の文字列 "Internal Server Error" が返るので、画面が読める
+# {"detail": "日本語"} の形にそろえる。例外の詳細（スタックトレース）は利用者には見せず、
+# この関数の後でサーバーのログに出る（FastAPI がこの例外を投げ直すため）。
+@app.exception_handler(Exception)
+async def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse(status_code=500, content={"detail": UNEXPECTED_ERROR_MESSAGE})
 
 
 def get_network(request: Request) -> RoadNetwork:
@@ -127,8 +143,9 @@ def get_route(
     except RouteRequestError as error:
         # 入力が原因のエラーは 400 にし、日本語のメッセージを {"detail": "..."} として返す。
         raise HTTPException(status_code=400, detail=str(error)) from error
-    except SQLAlchemyError as error:
-        # 練習シーンの候補は DB から読む。DB が止まっていれば 503（一時的に使えない）にする
+    except CandidateSourceError as error:
+        # 練習シーンの候補は DB から読む。DB が止まっていれば 503（一時的に使えない）にする。
+        # DB のライブラリ（SQLAlchemy）の例外は、infra（spot_store）でこの例外に変えてある
         raise HTTPException(
             status_code=503,
             detail="練習シーンの候補地を読み込めませんでした（DB に接続できません）",

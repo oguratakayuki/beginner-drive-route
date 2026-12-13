@@ -91,6 +91,15 @@ class WaypointRoute:
 LatLon = tuple[float, float]
 
 
+class CandidateSourceError(Exception):
+    """練習シーンの候補を読めなかった（DB に接続できないなど）。
+
+    CandidateFinder の本物（DB 版）は、DB のライブラリの例外をこの例外に変えて投げる。
+    呼ぶ側（API）は DB のライブラリを知らずに、「候補を読めなかった」として扱える。
+    `class X(Exception)` は Exception を継承した独自の例外（Ruby の class X < StandardError）。
+    """
+
+
 # Protocol は「このメソッドを持っていれば、この型として扱える」という約束を書くもの。
 # 継承は要らず、同じ名前・引数のメソッドを持つクラスなら何でも渡せる（Ruby のダックタイピングに、
 # 型チェックが付いたもの）。DB 版（spot_store.DbCandidateFinder）とテスト用の偽物を差し替えられる。
@@ -98,7 +107,10 @@ class CandidateFinder(Protocol):
     """練習シーンの候補を集めるもの（Repository）。"""
 
     def find(self, kind: str, origin: LatLon, destination: LatLon) -> list[Candidate]:
-        """シーン1つ分の候補を、寄り道が小さそうな順に最大 CANDIDATES_PER_SCENE 件返す。"""
+        """シーン1つ分の候補を、寄り道が小さそうな順に最大 CANDIDATES_PER_SCENE 件返す。
+
+        候補の置き場所（DB など）を読めないときは CandidateSourceError を投げる。
+        """
         ...  # Protocol では中身を書かない（`...` は「省略」を表す Python の値）
 
 

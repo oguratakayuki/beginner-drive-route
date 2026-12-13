@@ -16,8 +16,8 @@ TestClient を `with` なしで使うと lifespan（起動時の処理）が動�
 import pytest
 from fastapi.testclient import TestClient
 
-from saferoute.core.waypoints import Candidate
-from saferoute.web.api import app, get_candidate_finder, get_network
+from saferoute.core.waypoints import Candidate, CandidateSourceError
+from saferoute.web.api import UNEXPECTED_ERROR_MESSAGE, app, get_candidate_finder, get_network
 
 from conftest import EAST, SOUTH
 
@@ -168,3 +168,57 @@ def test_get_route_with_unknown_scene_is_400(client):
 
     assert response.status_code == 400
     assert "練習シーンの指定が正しくありません" in response.json()["detail"]
+
+
+# ===========================================================================
+# 失敗したとき
+# ===========================================================================
+
+
+class FailingFinder:
+    """候補を集めようとすると、決まった例外を投げる偽物。"""
+
+    def __init__(self, error: Exception):
+        self.error = error
+
+    def find(self, kind, origin, destination):
+        raise self.error
+
+
+def test_get_route_when_candidates_cannot_be_read_is_503(client):
+    """練習シーンの候補を読めない（DB が止まっている）ときは、503 と日本語の理由になること。
+
+    担保すること: API が DB のライブラリの例外ではなく、CandidateSourceError だけで判断できること。
+    """
+    finder = FailingFinder(CandidateSourceError("DB に接続できません"))
+    app.dependency_overrides[get_candidate_finder] = lambda: finder
+
+    response = client.get(
+        "/api/route",
+        params={"from": latlon(SOUTH), "to": latlon(EAST), "scenes": "convenience"},
+    )
+
+    assert response.status_code == 503
+    assert "練習シーンの候補地を読み込めませんでした" in response.json()["detail"]
+
+
+def test_get_route_with_unexpected_error_is_500_with_japanese_detail(network):
+    """想定外の例外（バグ）は、500 と日本語の {"detail": ...} になること。
+
+    担保すること: 画面が、ほかのエラーと同じ形でメッセージを表示できること。
+    内部の例外の文面（ここでは "バグ"）は利用者に見せないこと。
+    TestClient は既定では、サーバーで起きた例外をテストにそのまま投げ直すので、
+    raise_server_exceptions=False で、利用者が受け取る応答を確かめる。
+    """
+    app.dependency_overrides[get_network] = lambda: network
+    app.dependency_overrides[get_candidate_finder] = lambda: FailingFinder(RuntimeError("バグ"))
+    client = TestClient(app, raise_server_exceptions=False)
+
+    response = client.get(
+        "/api/route",
+        params={"from": latlon(SOUTH), "to": latlon(EAST), "scenes": "convenience"},
+    )
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": UNEXPECTED_ERROR_MESSAGE}

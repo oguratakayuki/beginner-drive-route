@@ -40,19 +40,34 @@ export async function fetchRoute(request: RouteRequest, signal?: AbortSignal): P
   })
   // 練習シーンは選んだときだけ付ける（?scenes=convenience,turnaround）
   if (request.scenes.length > 0) query.set('scenes', request.scenes.join(','))
-  const response = await fetch(`/api/route?${query}`, { signal })
+  let response: Response
+  try {
+    response = await fetch(`/api/route?${query}`, { signal })
+  } catch {
+    // fetch は、サーバーに接続できないとき（API が止まっている・通信が切れた）に例外を投げる。
+    // そのままだとブラウザの英語のメッセージ（"Failed to fetch"）になるので、日本語に置き換える。
+    // 中止したリクエストもここに来るが、呼び出し側（useRoute）で無視している。
+    throw new Error(CONNECTION_ERROR)
+  }
   if (!response.ok) {
-    // 400 のときは backend が {"detail": "出発地が対象エリアの外です…"} の形で理由を返す。
+    // backend はエラーのとき {"detail": "出発地が対象エリアの外です…"} の形で理由を返す
+    // （400・503 と、想定外のエラーの 500）。
     // 422（検証エラー）では detail が配列になるので、文字列のときだけそのまま使う。
     const body: unknown = await response.json().catch(() => null)
     const detail =
       typeof body === 'object' && body !== null && 'detail' in body ? body.detail : null
+    if (typeof detail === 'string') throw new Error(detail)
+    // detail のない 5xx は、開発サーバーの中継（proxy）が backend につながらなかったときなどに返る
     throw new Error(
-      typeof detail === 'string' ? detail : `ルートを取得できませんでした（${response.status}）`,
+      response.status >= 500
+        ? `${CONNECTION_ERROR}（${response.status}）`
+        : `ルートを取得できませんでした（${response.status}）`,
     )
   }
   return (await response.json()) as RouteData
 }
+
+const CONNECTION_ERROR = 'サーバーに接続できませんでした。時間をおいてやり直してください'
 
 /** 取得し終えた結果。どのリクエストに対する結果かを key で覚えておく */
 /** 対象エリア（福岡県）の境界線。backend が県境を簡略化して返す */

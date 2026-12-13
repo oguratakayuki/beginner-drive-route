@@ -108,6 +108,36 @@ class AccidentCounts:
         return f"{self.first_year}〜{self.last_year}年"
 
 
+@dataclass(frozen=True)
+class Coverage:
+    """DB の事故の割り当てのうち、今の道路グラフに見つかった件数の割合（0〜1）。
+
+    割り当てを作ったときの道路グラフと、今の道路グラフが違う（OSM から取り直した・
+    対象エリアを変えた）と、見つからない交差点・区間の事故は黙って抜け落ちる。
+    """
+
+    nodes: float
+    edges: float
+
+
+def coverage(graph: nx.MultiDiGraph, counts: AccidentCounts) -> Coverage:
+    """割り当て済みの事故のうち、今のグラフにある交差点・区間に付いている件数の割合。"""
+
+    def share(found: int, total: int) -> float:
+        return found / total if total else 1.0  # 割り当てが0件なら、欠けはないとみなす
+
+    node_found = sum(n for node, n in counts.nodes.items() if node in graph)
+    edge_found = sum(
+        n
+        for (u, v, key), n in counts.edges.items()
+        if graph.has_edge(u, v, key) or graph.has_edge(v, u, key)
+    )
+    return Coverage(
+        nodes=share(node_found, sum(counts.nodes.values())),
+        edges=share(edge_found, sum(counts.edges.values())),
+    )
+
+
 def apply_accident_counts(graph: nx.MultiDiGraph, counts: AccidentCounts) -> nx.MultiDiGraph:
     """グラフのノードとエッジに、事故件数と平滑化したスコアを書き込む（グラフ自体を変更する）。
 
@@ -115,27 +145,34 @@ def apply_accident_counts(graph: nx.MultiDiGraph, counts: AccidentCounts) -> nx.
       ノード: accident_count（件数）、accident_score（0〜1）
       エッジ: accident_count、accident_score（対面通行の往復2本には同じ値）
       グラフ: graph.graph["accident_period"]（例: '2019〜2025年'）
+
+    平滑化の前提（交差点・区間の2つ）を、書き込む前に両方とも求める。
+    求められない（今のグラフに事故が1件も見つからない）ときは ValueError になるが、
+    その時点ではグラフに何も書き込んでいない（交差点だけ書き込まれた中途半端な状態にしない）。
     """
-    # --- 交差点 ---
+    # --- 1. 平滑化の前提を求める（ここまではグラフを変更しない） ---
     junctions = [
         n for n, d in graph.nodes(data=True) if d.get("street_count", 0) >= MIN_STREETS_FOR_PRIOR
     ]
     node_prior = fit_gamma_prior(
         (counts.nodes.get(n, 0) for n in junctions), (1.0 for _ in junctions)
     )
+    # 道路区間は、機会の量 = 長さ。1本にまとめた区間の (u, v, key, 長さ) の一覧。
+    # road_store と同じまとめ方にする
+    segments = [(u, v, key, data["length"]) for u, v, key, data in undirected_edges(graph)]
+    edge_prior = fit_gamma_prior(
+        (counts.edges.get((u, v, key), 0) for u, v, key, _ in segments),
+        (length for *_, length in segments),
+    )
+
+    # --- 2. 交差点に書き込む ---
     for node, data in graph.nodes(data=True):
         count = counts.nodes.get(node, 0)
         relative_risk = posterior_rate(count, 1.0, node_prior) / node_prior.mean
         data[NodeAttr.ACCIDENT_COUNT] = count
         data[NodeAttr.ACCIDENT_SCORE] = relative_risk_score(relative_risk)
 
-    # --- 道路区間（機会の量 = 長さ） ---
-    # 1本にまとめた区間の (u, v, key, 長さ) の一覧。road_store と同じまとめ方にする
-    segments = [(u, v, key, data["length"]) for u, v, key, data in undirected_edges(graph)]
-    edge_prior = fit_gamma_prior(
-        (counts.edges.get((u, v, key), 0) for u, v, key, _ in segments),
-        (length for *_, length in segments),
-    )
+    # --- 3. 道路区間に書き込む ---
     for u, v, key, data in graph.edges(keys=True, data=True):
         # 逆向きのエッジ（v→u）は、まとめた側の (v, u, key) で件数を引く
         count = counts.edges.get((u, v, key), counts.edges.get((v, u, key), 0))

@@ -24,7 +24,7 @@ uv run python scripts/import_accidents.py                  # 2019〜2025年（�
 uv run python scripts/import_accidents.py --years 2025     # 指定した年だけ
 ```
 
-CSV がなければ `backend/data/raw/accidents/` にダウンロードします（git では管理しません）。
+CSV がなければ `backend/data/raw/accidents/` にダウンロードします（git では管理しません）。ダウンロードは `infra/fetch.py` の `download_file` で、混雑・切断のときはやり直し、途中で切れたときは壊れたファイルを残しません（[例外処理の方針](../error-handling.md)）。
 
 ## 処理の流れ
 

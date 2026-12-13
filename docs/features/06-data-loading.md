@@ -79,7 +79,8 @@ export async function fetchRoute(request: RouteRequest, signal?: AbortSignal): P
 
 - `URLSearchParams` はクエリ文字列を組み立て、必要な文字をエスケープします。
 - `fetch` は 400 などのエラーでも例外を投げないので、`response.ok` を自分で調べます。
-- 400 のとき、backend は `{"detail": "出発地が対象エリア（福岡県）の外です…"}` の形で理由を返すので、それをそのまま画面に出します。
+- 400 のとき、backend は `{"detail": "出発地が対象エリア（福岡県）の外です…"}` の形で理由を返すので、それをそのまま画面に出します（503・500 も同じ形）。
+- API に接続できないとき（止まっている・通信が切れた）は、`fetch` が例外を投げます。ブラウザの英語のメッセージ（"Failed to fetch"）の代わりに「サーバーに接続できませんでした。時間をおいてやり直してください」を出します。
 
 ### 状態の型（data.ts）
 

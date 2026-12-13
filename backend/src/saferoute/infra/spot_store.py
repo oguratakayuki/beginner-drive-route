@@ -10,6 +10,7 @@
 """
 
 from sqlalchemy import insert, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from saferoute.core.routing import NodeIndex
@@ -17,6 +18,7 @@ from saferoute.core.spots import PracticeSpot
 from saferoute.core.waypoints import (
     CANDIDATES_PER_SCENE,
     Candidate,
+    CandidateSourceError,
     LatLon,
     NearbySpot,
     pick_candidates,
@@ -79,17 +81,23 @@ class DbCandidateFinder:
         self._index = index
 
     def find(self, kind: str, origin: LatLon, destination: LatLon) -> list[Candidate]:
-        """シーン1つ分の候補を、寄り道が小さそうな順に最大 CANDIDATES_PER_SCENE 件返す。"""
-        rows = self._session.execute(
-            text(_NEARBY_SQL),
-            {
-                "kind": kind,
-                "o_lat": origin[0],
-                "o_lon": origin[1],
-                "d_lat": destination[0],
-                "d_lon": destination[1],
-                "limit": CANDIDATES_PER_SCENE * 3,
-            },
-        )
+        """シーン1つ分の候補を、寄り道が小さそうな順に最大 CANDIDATES_PER_SCENE 件返す。
+
+        DB を読めないときは、SQLAlchemy の例外を CandidateSourceError に変えて投げる
+        （呼ぶ側が DB のライブラリを知らずに済むように。元の例外は from で残す）。
+        """
+        params = {
+            "kind": kind,
+            "o_lat": origin[0],
+            "o_lon": origin[1],
+            "d_lat": destination[0],
+            "d_lon": destination[1],
+            "limit": CANDIDATES_PER_SCENE * 3,
+        }
+        try:
+            # .all() で、ここで全行を読み切る（読みながら接続が切れても、この try で捕まえる）
+            rows = self._session.execute(text(_NEARBY_SQL), params).all()
+        except SQLAlchemyError as error:
+            raise CandidateSourceError("練習シーンの候補地を DB から読めませんでした") from error
         spots = (NearbySpot(row.id, row.name, row.lat, row.lon, row.area_m2) for row in rows)
         return pick_candidates(spots, self._index, kind)

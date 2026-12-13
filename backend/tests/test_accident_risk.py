@@ -5,6 +5,8 @@
 - 記録が少ない場所ほど、全体の平均に引き寄せられること（偶然の1件に振り回されない）
 - 相対リスクを 0〜1 のスコアに直す変換が、平均以下で 0、上限で 1 になること
 - 対面通行の往復2本の両方に、同じ件数とスコアが書き込まれること
+- 平滑化できないときは、グラフに何も書き込まないこと（交差点だけ書いた中途半端な状態にしない）
+- 事故の割り当てのうち、今の道路グラフに見つかる割合を数えられること
 
 どれも DB を使わない（DB から読む部分は test_accident_store.py）。
 """
@@ -16,8 +18,10 @@ import pytest
 from saferoute.core.accident_risk import (
     RELATIVE_RISK_FOR_MAX_SCORE,
     AccidentCounts,
+    Coverage,
     GammaPrior,
     apply_accident_counts,
+    coverage,
     fit_gamma_prior,
     posterior_rate,
     relative_risk_score,
@@ -124,3 +128,40 @@ def test_apply_accident_counts_writes_nodes_and_both_directions(area_graph):
     assert forward["accident_score"] == backward["accident_score"]
     assert area_graph.edges[2, 3, 0]["accident_score"] == 0
     assert area_graph.graph["accident_period"] == "2019〜2025年"
+
+
+def test_apply_accident_counts_writes_nothing_when_edges_do_not_match(area_graph):
+    """区間の割り当てが今のグラフに1件も見つからないと ValueError になり、何も書き込まないこと。
+
+    交差点（ノード2）は合っているが、区間 (7, 8) は今のグラフにない、という食い違い。
+    担保すること: 交差点だけ書き込まれた中途半端なグラフで、ルートを計算しないこと。
+    """
+    for node in area_graph.nodes:
+        area_graph.nodes[node]["street_count"] = 3
+    counts = AccidentCounts(first_year=2019, last_year=2025, nodes={2: 5}, edges={(7, 8, 0): 3})
+
+    with pytest.raises(ValueError, match="平滑化の前提"):
+        apply_accident_counts(area_graph, counts)
+
+    assert "accident_count" not in area_graph.nodes[2]
+    assert "accident_period" not in area_graph.graph
+
+
+def test_coverage_counts_accidents_found_in_graph(area_graph):
+    """今のグラフにある交差点・区間に付いた件数の割合を返すこと（逆向きの区間も見つける）。
+
+    交差点：ノード2 に3件、今のグラフにないノード 999 に1件 → 3 / 4 = 75%
+    区間：(2, 1)（グラフには 1→2 と 2→1 がある）に2件、ない (7, 8) に2件 → 50%
+    """
+    counts = AccidentCounts(
+        first_year=2019, last_year=2025, nodes={2: 3, 999: 1}, edges={(2, 1, 0): 2, (7, 8, 0): 2}
+    )
+
+    assert coverage(area_graph, counts) == Coverage(nodes=0.75, edges=0.5)
+
+
+def test_coverage_without_assignments_is_full(area_graph):
+    """割り当てが0件の種類は、欠けがない（1.0）とみなすこと（0 で割らない）。"""
+    counts = AccidentCounts(first_year=2019, last_year=2025, nodes={2: 1}, edges={})
+
+    assert coverage(area_graph, counts) == Coverage(nodes=1.0, edges=1.0)

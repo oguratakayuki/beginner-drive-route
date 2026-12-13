@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
-from saferoute.core.accident_risk import AccidentCounts, apply_accident_counts
+from saferoute.core.accident_risk import AccidentCounts, apply_accident_counts, coverage
 from saferoute.core.accidents import CSV_ENCODING, AccidentRecord
 from saferoute.infra.db import SRID, Accident, make_engine
 
@@ -115,11 +115,20 @@ def load_accident_counts(session: Session) -> AccidentCounts:
     )
 
 
+# 割り当て済みの事故のうち、今の道路グラフに見つかる割合がこれ未満なら警告する。
+# 道路グラフを OSM から取り直すと、新しい交差点・形の変わった区間の分が少し欠ける。
+# 5% 以上欠けていたら、割り当てをやり直した方がよい
+MIN_COVERAGE = 0.95
+
+
 def attach_accidents(graph: nx.MultiDiGraph) -> bool:
     """DB から事故件数を読み込み、グラフに書き込む。成功したら True。
 
-    DB が起動していない・まだ取り込んでいないときは、警告を出して False を返す
-    （事故データなしでも、道路の種別・車線数だけでルートは作れるようにするため）。
+    次のときは、警告を出して False を返す（グラフは変更しない）。
+    事故データなしでも、道路の種別・車線数だけでルートは作れるようにするため。
+      - DB が起動していない・まだ取り込んでいない
+      - 割り当てが今の道路グラフとまったく合わない（平滑化の前提を求められない）
+    割り当ての一部が今の道路グラフに見つからないときは、書き込んだうえで警告する。
     """
     try:
         with Session(make_engine()) as session:
@@ -133,5 +142,18 @@ def attach_accidents(graph: nx.MultiDiGraph) -> bool:
             "事故の割り当てがありません（scripts/assign_accidents.py を実行してください）"
         )
         return False
-    apply_accident_counts(graph, counts)
+
+    found = coverage(graph, counts)
+    if min(found.nodes, found.edges) < MIN_COVERAGE:
+        logger.warning(
+            "事故の割り当てのうち、今の道路グラフに見つかったのは 交差点 %.0f%%・区間 %.0f%% です。"
+            "scripts/assign_accidents.py --reload-roads で割り当てをやり直してください",
+            found.nodes * 100,
+            found.edges * 100,
+        )
+    try:
+        apply_accident_counts(graph, counts)
+    except ValueError as error:  # 今のグラフに事故が1件も見つからない
+        logger.warning("事故データをグラフに書き込めませんでした（事故を考慮しません）: %s", error)
+        return False
     return True

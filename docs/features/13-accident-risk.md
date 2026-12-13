@@ -15,7 +15,8 @@
 ## 処理の流れ（API の起動時）
 
 ```
-attach_accidents(graph)               … accident_store.py。DB が動いていなければ警告を出して何もしない
+attach_accidents(graph)               … accident_store.py。DB が動いていない・割り当てが今の道路と合わなければ、警告を出して何もしない
+  coverage()                          … 割り当てのうち今の道路グラフに見つかった割合。95% 未満なら「割り当てをやり直して」と警告
   load_accident_counts()              … 交差点・区間ごとの件数を SQL で集計（割り当てがある場所だけ）
   apply_accident_counts()             … ここから accident_risk.py（DB を知らない計算）
     ├─ 交差点：fit_gamma_prior（3方向以上の交差点 20.8万か所）→ 平滑化 → 相対リスク → 0〜1
