@@ -79,6 +79,7 @@ class WaypointRoute:
 
     route: Route
     stops: list[Candidate]
+    cost: float  # 総コスト（経由地のないルートと同じく、距離 × (1 + α × リスク) ＋ 交差点の負担）
 
 
 def find_candidates(
@@ -201,7 +202,7 @@ def choose_waypoints(
     chosen = best_order(origin, destination, groups, leg_cost)
     if chosen is None or chosen[1] > budget:
         return None
-    stops, _ = chosen
+    stops, total = chosen
 
     # 選んだ順に区間ごとの経路を探してつなぐ。つなぎ目のノードは前の区間の終点と重なるので、
     # 2区間目からは先頭を除く（[1:]）
@@ -209,4 +210,4 @@ def choose_waypoints(
     nodes: list[int] = [origin]
     for a, b in zip(points[:-1], points[1:], strict=True):
         nodes += nx.shortest_path(graph, a, b, weight=weight)[1:]
-    return WaypointRoute(route=route_from_nodes(graph, nodes, alpha), stops=stops)
+    return WaypointRoute(route=route_from_nodes(graph, nodes, alpha), stops=stops, cost=total)

@@ -151,6 +151,13 @@ body,
   margin: 0 7px;
 }
 
+.swatch.square {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  margin: 0 7px;
+}
+
 .caution-list {
   padding-left: 20px;
   margin: 0;
@@ -305,4 +312,40 @@ body,
 
 .fit-button:hover {
   background: #f4f4f4;
+}
+
+/* --- 練習シーンの立ち寄る場所（ステップ3c） --- */
+.waypoint-icon span {
+  display: block;
+  width: 24px;
+  height: 24px;
+  line-height: 24px;
+  border: 2px solid #fff;
+  border-radius: 4px;
+  box-sizing: border-box;
+  background: #1a7f64; /* risk.ts の WAYPOINT_COLOR と同じ */
+  color: #fff;
+  font-size: 13px;
+  font-weight: bold;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.waypoint-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.waypoint-list li {
+  margin-bottom: 6px;
+}
+
+.waypoint-list .kinds {
+  display: block;
+  font-weight: bold;
+  color: #1a7f64;
+}
+
+.waypoint-list .message {
+  font-size: 13px;
 }

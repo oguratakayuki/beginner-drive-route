@@ -18,6 +18,7 @@ from saferoute.caution import Caution
 from saferoute.geo import edge_coords
 from saferoute.routing import Route
 from saferoute.scoring.factors import as_list
+from saferoute.waypoints import Candidate
 
 # 座標の小数点以下の桁数。6桁で約 0.1m の精度があり、ファイルサイズも抑えられる。
 COORD_DIGITS = 6
@@ -114,6 +115,34 @@ def cautions_to_geojson(cautions: list[Caution]) -> GeoJSON:
         for c in cautions
     ]
     return {"type": "FeatureCollection", "features": features}
+
+
+def waypoints_to_geojson(stops: list[Candidate], unavailable: list[str]) -> GeoJSON:
+    """経由地（練習シーンの立ち寄り先）を、立ち寄る順の Point の FeatureCollection にする。
+
+    寄れなかったシーンは metadata の unavailable に入れる（画面で「寄れませんでした」と出す）。
+    """
+    features = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": _round_coords([(c.lon, c.lat)])[0]},
+            "properties": {
+                "layer": "waypoint",
+                # enumerate(リスト, 1) は 1 から番号を振る（Ruby の each.with_index(1)）
+                "order": order,
+                "scene": c.kind,
+                "name": c.name,
+                # 面積は目安なので整数に丸める。コンビニで駐車場の面積が分からなければ None
+                "area_m2": round(c.area_m2) if c.area_m2 is not None else None,
+            },
+        }
+        for order, c in enumerate(stops, 1)
+    ]
+    return {
+        "type": "FeatureCollection",
+        "metadata": {"unavailable": unavailable},
+        "features": features,
+    }
 
 
 # `-> None` は「戻り値なし」

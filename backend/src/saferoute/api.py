@@ -8,6 +8,7 @@
 
 エンドポイント:
   GET /api/route?from=33.5806,130.3776&to=33.5916,130.3988&alpha=2
+  GET /api/route?...&scenes=convenience,turnaround … 練習シーンの経由地を通るルート
   GET /api/area … 対象エリア（福岡県）の境界線。画面に枠として描く
   GET /docs … FastAPI が型ヒントから自動生成する API の説明ページ（ブラウザで試せる）
 
@@ -23,25 +24,32 @@
 # Ruby で言えば、ブロックを yield する前後に処理を書くメソッドに近い。
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import cache
 
 # Annotated[型, 追加情報] は、型ヒントに FastAPI 向けの情報（Query の検証など）を添える書き方。
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from saferoute.accident_risk import attach_accidents
+from saferoute.db import make_engine
 from saferoute.export import GeoJSON
 from saferoute.fetch import load_area, load_graph
 from saferoute.routing import DEFAULT_ALPHA
 from saferoute.scoring import score_graph
 from saferoute.service import (
     MAX_ALPHA,
+    CandidateFinder,
     RoadNetwork,
     RouteRequestError,
     parse_latlon,
     plan_route,
     plan_to_geojson,
 )
+from saferoute.waypoints import find_candidates
 
 
 # lifespan：サーバーの起動時と終了時に1回だけ実行する処理。
@@ -67,6 +75,29 @@ def get_network(request: Request) -> RoadNetwork:
     return request.app.state.network
 
 
+# @cache：最初の呼び出しの結果を覚えて、2回目からはそれを返す（Ruby の @engine ||= ...）。
+# Engine は接続プールを持つので、リクエストごとに作らず1つを使い回す。
+@cache
+def _engine() -> Engine:
+    return make_engine()
+
+
+def get_candidate_finder(
+    network: Annotated[RoadNetwork, Depends(get_network)],
+) -> CandidateFinder:
+    """練習シーンの候補を DB から集める関数を返す（Depends で get_route に渡す）。
+
+    DB に接続するのは、練習シーンを指定して、この関数が実際に呼ばれたときだけ。
+    テストでは app.dependency_overrides で、手で作った候補を返す関数に差し替える。
+    """
+
+    def find(kind: str, origin: tuple[float, float], destination: tuple[float, float]):
+        with Session(_engine()) as session:
+            return find_candidates(session, network.index, kind, origin, destination)
+
+    return find
+
+
 @app.get("/api/route")
 def get_route(
     # 型ヒントの中に検証のルールを書く。
@@ -74,10 +105,14 @@ def get_route(
     origin: Annotated[str, Query(alias="from", description="出発地 '緯度,経度'")],
     destination: Annotated[str, Query(alias="to", description="到着地 '緯度,経度'")],
     network: Annotated[RoadNetwork, Depends(get_network)],
+    finder: Annotated[CandidateFinder, Depends(get_candidate_finder)],
     # ge / le は「以上 / 以下」。範囲外なら関数が呼ばれる前に 422 エラーが返る。
     alpha: Annotated[
         float, Query(ge=0, le=MAX_ALPHA, description="リスク回避度 α")
     ] = DEFAULT_ALPHA,
+    scenes: Annotated[
+        str, Query(description="練習シーン（カンマ区切り）: convenience, turnaround")
+    ] = "",
 ) -> dict[str, GeoJSON]:
     """ルート・比較用の最短経路・要注意ポイントを、GeoJSON 3つにまとめて返す。
 
@@ -85,11 +120,26 @@ def get_route(
     経路探索は CPU を使う同期処理なので、この方がサーバー全体を止めずに済む。
     グラフは読むだけで書き換えないので、複数のリクエストから同時に使っても安全。
     """
+    # "convenience,turnaround" → ["convenience", "turnaround"]（空の部分は捨てる）
+    scene_list = [s for s in scenes.split(",") if s]
     try:
-        plan = plan_route(network, parse_latlon(origin), parse_latlon(destination), alpha)
+        plan = plan_route(
+            network,
+            parse_latlon(origin),
+            parse_latlon(destination),
+            alpha,
+            scenes=scene_list,
+            find_candidates=finder,
+        )
     except RouteRequestError as error:
         # 入力が原因のエラーは 400 にし、日本語のメッセージを {"detail": "..."} として返す。
         raise HTTPException(status_code=400, detail=str(error)) from error
+    except SQLAlchemyError as error:
+        # 練習シーンの候補は DB から読む。DB が止まっていれば 503（一時的に使えない）にする
+        raise HTTPException(
+            status_code=503,
+            detail="練習シーンの候補地を読み込めませんでした（DB に接続できません）",
+        ) from error
     # 辞書を返すと、FastAPI が JSON に変換してレスポンスにする（Rails の render json: に相当）。
     return plan_to_geojson(network.graph, plan)
 

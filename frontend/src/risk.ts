@@ -2,7 +2,7 @@
  * リスク値の見せ方（色・ラベル）。地図と凡例で同じ定義を使う。
  * しきい値は backend の HIGH_RISK_THRESHOLD（0.7）と preview.geojson の色分けに合わせている。
  */
-import type { CautionKind, CautionProps } from './types'
+import type { CautionKind, CautionProps, SceneKind, WaypointProps } from './types'
 
 export type RiskLevel = {
   min: number // この値以上ならこのレベル
@@ -39,4 +39,18 @@ export const CAUTION_KIND_LABEL: Record<CautionKind, string> = {
 export function accidentNote(props: CautionProps): string | null {
   if (props.accident_count === 0 || props.kinds.includes('accident_hotspot')) return null
   return `この交差点の事故 ${props.accident_count}件`
+}
+
+export const WAYPOINT_COLOR = '#1a7f64'
+
+/** 練習シーンの名前（チェックボックスと経由地の表示で共通） */
+export const SCENE_LABEL: Record<SceneKind, string> = {
+  convenience: 'コンビニに駐車',
+  turnaround: '駐車場で方向転換',
+}
+
+/** 経由地の呼び名。名前のない駐車場は広さで表す（例: "駐車場（約1,092m²）"） */
+export function waypointTitle(props: WaypointProps): string {
+  if (props.name) return props.name
+  return props.area_m2 ? `駐車場（約${props.area_m2.toLocaleString()}m²）` : '駐車場'
 }

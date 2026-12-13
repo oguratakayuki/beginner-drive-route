@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 |---|---|
 | ファイル | [`api.py`](../../backend/src/saferoute/api.py), [`service.py`](../../backend/src/saferoute/service.py), [`routing.py`](../../backend/src/saferoute/routing.py)（`NodeIndex`） |
-| 入力 | `GET /api/route?from=緯度,経度&to=緯度,経度&alpha=2`、`GET /api/area` |
+| 入力 | `GET /api/route?from=緯度,経度&to=緯度,経度&alpha=2`（練習シーンは `&scenes=convenience,turnaround`。[機能15](15-waypoints.md)）、`GET /api/area` |
 | 出力 | `{"route": GeoJSON, "baseline": GeoJSON, "cautions": GeoJSON}`（形は機能5のファイルと同じ）、県境の GeoJSON |
 | 主なライブラリ | FastAPI, uvicorn |
 
@@ -168,7 +168,7 @@ def get_area(network: Annotated[RoadNetwork, Depends(get_network)]) -> GeoJSON:
 | ファイル | 内容 |
 |---|---|
 | [`test_service.py`](../../backend/tests/test_service.py) | 緯度経度の文字列の読み取り（形式の誤り4パターン）、正常系、エリア外・道路から遠い・同じ交差点・到着できない・α の範囲外 |
-| [`test_api.py`](../../backend/tests/test_api.py) | `TestClient` で HTTP 経由で呼ぶ：200 の形、α の既定値、400 と日本語の理由、422、県境の GeoJSON |
+| [`test_api.py`](../../backend/tests/test_api.py) | `TestClient` で HTTP 経由で呼ぶ：200 の形（GeoJSON 4つ）、α の既定値、400 と日本語の理由、422、県境の GeoJSON、練習シーン |
 | [`test_routing.py`](../../backend/tests/test_routing.py) | `NodeIndex` が最寄りのノードと距離を返すこと |
 
 - テスト用の道路グラフは [`conftest.py`](../../backend/tests/conftest.py) の小さな十字路で、対象エリアは本物の県境ではなく矩形（`TargetArea.from_bounds`）です。到着できない地点を作るため、出ていく一方通行しかないノードを1つ入れています。

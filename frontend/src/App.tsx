@@ -7,6 +7,7 @@ import { RouteMap } from './components/RouteMap'
 import { SidePanel } from './components/SidePanel'
 import { type RouteData, useArea, useRoute } from './data'
 import type { LatLng } from './geo'
+import type { SceneKind } from './types'
 
 /** 地図のクリックでどちらの地点を置くか */
 export type PickTarget = 'origin' | 'destination'
@@ -21,12 +22,13 @@ export default function App() {
   const [alpha, setAlpha] = useState(DEFAULT_ALPHA)
   const [pickTarget, setPickTarget] = useState<PickTarget>('origin')
   const [showBaseline, setShowBaseline] = useState(true)
+  const [scenes, setScenes] = useState<SceneKind[]>([]) // 練習したいこと
   // 選択中の要注意ポイントは「どのルートの何番目か」で持つ。
   // ルートを取り直すと番号の意味が変わるので、別のルートの選択は無効として扱う。
   const [selected, setSelected] = useState<{ data: RouteData; index: number } | null>(null)
 
   const area = useArea()
-  const { data, loading, error } = useRoute({ origin, destination, alpha })
+  const { data, loading, error } = useRoute({ origin, destination, alpha, scenes })
   const selectedCaution = data && selected?.data === data ? selected.index : null
   const selectCaution = (index: number) => data && setSelected({ data, index })
 
@@ -64,6 +66,8 @@ export default function App() {
         onPickTarget={setPickTarget}
         alpha={alpha}
         onChangeAlpha={setAlpha}
+        scenes={scenes}
+        onChangeScenes={setScenes}
         showBaseline={showBaseline}
         onToggleBaseline={setShowBaseline}
         selectedCaution={selectedCaution}

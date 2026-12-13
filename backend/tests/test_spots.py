@@ -131,6 +131,26 @@ def test_convenience_needs_parking_within_30m():
     assert spots[0].name == "テストマート"
 
 
+def test_convenience_uses_largest_nearby_parking():
+    """30m 以内にいくつか駐車場があれば、いちばん広いものを店の駐車場とし、狭すぎる店は除くこと。
+
+    店 101 … 隣に 8m 四方（64m²）と 20m 四方（400m²）→ 広い方の 400m² で候補
+    店 102 … 隣に 8m 四方（64m²）だけ → 100m² 未満なので候補にしない
+    """
+    elements = [
+        square_parking(1, -20, -4, 8),
+        square_parking(2, 5, -10, 20),
+        store(101),
+        square_parking(3, 990, -4, 8),
+        store(102, north_m=1000),
+    ]
+
+    spots = find_spots(elements)
+
+    assert kinds_by_id(spots) == {101: "convenience"}
+    assert spots[0].area_m2 == pytest.approx(400, rel=0.02)
+
+
 def test_convenience_ignores_private_parking():
     """店の隣でも、関係者だけの駐車場しかなければ候補にしないこと。"""
     elements = [square_parking(1, -40, -15, 30, access="private"), store(101)]

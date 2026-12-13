@@ -13,6 +13,7 @@ API はこの例外を 400 エラーに変換するだけなので、「どん�
 import pytest
 
 from saferoute.service import RouteRequestError, parse_latlon, plan_route, plan_to_geojson
+from saferoute.waypoints import Candidate
 
 from conftest import CENTER, EAST, FAR_FROM_ROADS, ISOLATED, SOUTH
 
@@ -74,8 +75,8 @@ def test_plan_route_builds_route_baseline_and_cautions(network):
     assert [c.node for c in plan.cautions] == [2]
 
 
-def test_plan_to_geojson_has_three_layers(network):
-    """frontend が読む3つの GeoJSON（route / baseline / cautions）がそろうこと。
+def test_plan_to_geojson_has_four_layers(network):
+    """frontend が読む4つの GeoJSON（route / baseline / cautions / waypoints）がそろうこと。
 
     キーの名前は frontend の data.ts が前提にしているので、変えると画面が壊れる。
     """
@@ -84,7 +85,7 @@ def test_plan_to_geojson_has_three_layers(network):
 
     # 辞書のキーを set（集合）にして比べると、順番に関係なく
     # 「キーの過不足がないこと」を確かめられる。
-    assert set(data) == {"route", "baseline", "cautions"}
+    assert set(data) == {"route", "baseline", "cautions", "waypoints"}
     assert data["route"]["metadata"]["alpha"] == 2
     assert data["cautions"]["features"][0]["properties"]["layer"] == "caution.turn"
 
@@ -126,3 +127,74 @@ def test_plan_route_rejects_alpha_out_of_range(network, alpha):
     """
     with pytest.raises(RouteRequestError, match="α"):
         plan_route(network, SOUTH, EAST, alpha=alpha)
+
+
+# ===========================================================================
+# 練習シーン
+# ===========================================================================
+
+
+def finder_returning(candidates_by_scene):
+    """シーンごとに決まった候補を返す「候補を集める関数」を作る（DB の代わり）。"""
+    return lambda kind, origin, destination: candidates_by_scene.get(kind, [])
+
+
+def test_plan_route_with_scene_goes_through_waypoint(network):
+    """練習シーンの候補（交差点 4）を通るルートになること。
+
+    比較用の最短経路は、経由地なしのままであること（寄り道の分を比べられるように）。
+    """
+    shop = Candidate(1, "convenience", "テストマート", 33.586, 130.385, 400.0, node=4)
+
+    plan = plan_route(
+        network, SOUTH, EAST, alpha=2,
+        scenes=["convenience"], find_candidates=finder_returning({"convenience": [shop]}),
+    )  # fmt: skip
+
+    assert plan.route.nodes == [1, 2, 4, 2, 3]
+    assert plan.baseline.nodes == [1, 2, 3]
+    assert plan.stops == [shop]
+    assert plan.unavailable == []
+
+
+def test_plan_route_reports_scene_without_candidates(network):
+    """候補がないシーンはエラーにせず、unavailable に入れて経由地なしのルートを返すこと。
+
+    担保すること: 郊外などで候補がなくても、ルート自体は表示できること。
+    """
+    plan = plan_route(
+        network, SOUTH, EAST, alpha=2,
+        scenes=["turnaround"], find_candidates=finder_returning({}),
+    )  # fmt: skip
+
+    assert plan.route.nodes == [1, 2, 3]
+    assert plan.stops == []
+    assert plan.unavailable == ["turnaround"]
+
+
+def test_plan_route_rejects_unknown_scene(network):
+    """知らない練習シーンは RouteRequestError になること。"""
+    with pytest.raises(RouteRequestError, match="練習シーンの指定"):
+        plan_route(
+            network, SOUTH, EAST, alpha=2, scenes=["drift"], find_candidates=finder_returning({})
+        )
+
+
+def test_plan_route_keeps_scene_that_fits_when_both_do_not(network):
+    """2つのシーンの両方には寄れないとき、寄れる方だけに寄ること。
+
+    方向転換の候補は交差点 6（出ていく一方通行しかないので、入れない）、
+    コンビニの候補は交差点 4。両方に寄るルートはないが、コンビニだけなら寄れる。
+    担保すること: 片方が無理なせいで、もう片方まで諦めないこと。
+    """
+    shop = Candidate(1, "convenience", "テストマート", 33.586, 130.385, 400.0, node=4)
+    lot = Candidate(2, "turnaround", None, 33.590, 130.390, 2000.0, node=6)
+
+    plan = plan_route(
+        network, SOUTH, EAST, alpha=2,
+        scenes=["convenience", "turnaround"],
+        find_candidates=finder_returning({"convenience": [shop], "turnaround": [lot]}),
+    )  # fmt: skip
+
+    assert plan.stops == [shop]
+    assert plan.unavailable == ["turnaround"]

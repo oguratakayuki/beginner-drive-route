@@ -1,10 +1,25 @@
 /**
- * サイドパネル。地点・α の選択、ルートの概要・凡例・要注意ポイント一覧を表示する。
+ * サイドパネル。地点・α・練習シーンの選択、ルートの概要・立ち寄る場所・凡例・要注意ポイント一覧を表示する。
  */
 import type { PickTarget } from '../App'
 import type { RouteData } from '../data'
-import { accidentNote, BASELINE_COLOR, CAUTION_COLOR, CAUTION_KIND_LABEL, RISK_LEVELS } from '../risk'
-import type { Caution, CautionCollection, RouteSummary } from '../types'
+import {
+  accidentNote,
+  BASELINE_COLOR,
+  CAUTION_COLOR,
+  CAUTION_KIND_LABEL,
+  RISK_LEVELS,
+  SCENE_LABEL,
+  WAYPOINT_COLOR,
+  waypointTitle,
+} from '../risk'
+import type {
+  Caution,
+  CautionCollection,
+  RouteSummary,
+  SceneKind,
+  WaypointCollection,
+} from '../types'
 
 type Props = {
   data: RouteData | null
@@ -14,6 +29,8 @@ type Props = {
   onPickTarget: (target: PickTarget) => void
   alpha: number
   onChangeAlpha: (alpha: number) => void
+  scenes: SceneKind[]
+  onChangeScenes: (scenes: SceneKind[]) => void
   showBaseline: boolean
   onToggleBaseline: (show: boolean) => void
   selectedCaution: number | null
@@ -21,6 +38,7 @@ type Props = {
 }
 
 const PICK_LABEL: Record<PickTarget, string> = { origin: '出発地', destination: '到着地' }
+const SCENE_KINDS: SceneKind[] = ['convenience', 'turnaround']
 
 export function SidePanel({
   data,
@@ -30,11 +48,17 @@ export function SidePanel({
   onPickTarget,
   alpha,
   onChangeAlpha,
+  scenes,
+  onChangeScenes,
   showBaseline,
   onToggleBaseline,
   selectedCaution,
   onSelectCaution,
 }: Props) {
+  /** チェックボックスの切り替え。並び順は SCENE_KINDS の順にそろえる（URL が毎回同じになるように） */
+  const toggleScene = (kind: SceneKind, checked: boolean) =>
+    onChangeScenes(SCENE_KINDS.filter((k) => (k === kind ? checked : scenes.includes(k))))
+
   return (
     <aside className="side-panel">
       <h1>初心者ドライバー練習ルート</h1>
@@ -79,6 +103,24 @@ export function SidePanel({
         </label>
       </section>
 
+      <section>
+        <h2>練習したいこと</h2>
+        {SCENE_KINDS.map((kind) => (
+          <label key={kind} className="toggle">
+            <input
+              type="checkbox"
+              checked={scenes.includes(kind)}
+              onChange={(e) => toggleScene(kind, e.target.checked)}
+            />
+            {SCENE_LABEL[kind]}
+          </label>
+        ))}
+        <p className="hint">
+          寄り道が小さくなる場所を選んで、ルートに組み込みます（OpenStreetMap
+          に登録されている駐車場のみ）。
+        </p>
+      </section>
+
       {/* aria-live：内容が変わったときにスクリーンリーダーが読み上げる */}
       <p className="status" aria-live="polite">
         {loading ? 'ルートを計算中…' : ''}
@@ -89,6 +131,7 @@ export function SidePanel({
           summary={data.route.metadata}
           baselineSummary={data.baseline.metadata}
           cautions={data.cautions}
+          waypoints={data.waypoints}
           showBaseline={showBaseline}
           onToggleBaseline={onToggleBaseline}
           selectedCaution={selectedCaution}
@@ -120,6 +163,7 @@ function RouteDetails({
   summary,
   baselineSummary,
   cautions,
+  waypoints,
   showBaseline,
   onToggleBaseline,
   selectedCaution,
@@ -128,6 +172,7 @@ function RouteDetails({
   summary: RouteSummary
   baselineSummary: RouteSummary
   cautions: CautionCollection
+  waypoints: WaypointCollection
   showBaseline: boolean
   onToggleBaseline: (show: boolean) => void
   selectedCaution: number | null
@@ -191,6 +236,8 @@ function RouteDetails({
         </label>
       </section>
 
+      <Waypoints waypoints={waypoints} />
+
       <section>
         <h2>凡例</h2>
         <ul className="legend">
@@ -208,6 +255,12 @@ function RouteDetails({
             <span className="swatch dot" style={{ background: CAUTION_COLOR }} />
             要注意ポイント
           </li>
+          {waypoints.features.length > 0 && (
+            <li>
+              <span className="swatch square" style={{ background: WAYPOINT_COLOR }} />
+              立ち寄る場所（練習）
+            </li>
+          )}
         </ul>
       </section>
 
@@ -236,6 +289,30 @@ function RouteDetails({
         </ol>
       </section>
     </>
+  )
+}
+
+/** 練習シーンで立ち寄る場所の一覧と、寄れなかったシーンのお知らせ（どちらもなければ何も描かない） */
+function Waypoints({ waypoints }: { waypoints: WaypointCollection }) {
+  const { unavailable } = waypoints.metadata
+  if (waypoints.features.length === 0 && unavailable.length === 0) return null
+  return (
+    <section>
+      <h2>立ち寄る場所（{waypoints.features.length}）</h2>
+      <ol className="waypoint-list">
+        {waypoints.features.map((waypoint) => (
+          <li key={waypoint.properties.order}>
+            <span className="kinds">{SCENE_LABEL[waypoint.properties.scene]}</span>
+            <span className="message">{waypointTitle(waypoint.properties)}</span>
+          </li>
+        ))}
+      </ol>
+      {unavailable.map((kind) => (
+        <p key={kind} className="note">
+          {SCENE_LABEL[kind]}：寄り道の小さい候補が見つかりませんでした
+        </p>
+      ))}
+    </section>
   )
 }
 

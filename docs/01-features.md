@@ -50,8 +50,8 @@ flowchart LR
 | 11 | [交通事故データの取り込み](features/11-accident-import.md) | 警察庁のオープンデータ（2019〜2025年）から福岡県の事故を読み取り、度分秒を10進数にして DB に保存する（144,368件）。取り込み直しても重複しない | CSV → `accidents` | `accidents.py`, `scripts/import_accidents.py` |
 | 12 | [事故の道路への割り当て](features/12-accident-assignment.md) | 道路グラフの写しを DB に置き、事故を PostGIS の最近傍検索で最寄りの交差点（30m・交差点付近は60m 以内）か道路区間（30m 以内）に割り当てる | `accidents` ＋ グラフ → `accident_assignments` | `road_store.py`, `scripts/assign_accidents.py` |
 | 13 | [事故件数のスコアへの反映](features/13-accident-risk.md) | 件数を経験ベイズで平滑化し、区間は `AccidentFactor`、交差点はルートのコストへの負担と「事故多発」の要注意ポイントにする。画面に「事故の記録」と出典を表示 | `accident_assignments` → グラフの `accident_score` | `accident_risk.py`, `scoring/`, `scripts/compare_accidents.py` |
-| 14 | [練習シーンの候補地](features/14-practice-spots.md) | OSM から駐車場のあるコンビニ（383件）と、方向転換できる広い駐車場（2,359件）を集める | Overpass API → `practice_spots` | `spots.py`, `scripts/fetch_spots.py` |
-| 15 | [経由地の選択（練習シーン）](features/15-waypoints.md) | 出発地・到着地の近くの候補地から、総コストが最小になる経由地の組み合わせと順番を選び、それを通るルートを作る | 出発地・到着地・シーン → `WaypointRoute` | `waypoints.py`, `scripts/try_waypoints.py` |
+| 14 | [練習シーンの候補地](features/14-practice-spots.md) | OSM から駐車場のあるコンビニ（366件）と、方向転換できる広い駐車場（2,359件）を集める | Overpass API → `practice_spots` | `spots.py`, `scripts/fetch_spots.py` |
+| 15 | [経由地の選択（練習シーン）](features/15-waypoints.md) | 出発地・到着地の近くの候補地から、総コストが最小になる経由地の組み合わせと順番を選び、それを通るルートを作る | 出発地・到着地・シーン → `WaypointRoute`。API の `scenes` と画面の「練習したいこと」 | `waypoints.py`, `service.py`, `api.py`, `SidePanel.tsx`, `RouteMap.tsx` |
 
 backend のファイルは `backend/src/saferoute/`、frontend のファイルは `frontend/src/` の下にあります。
 
@@ -79,6 +79,6 @@ backend のファイルは `backend/src/saferoute/`、frontend のファイル�
 
 | 対象 | 方法 |
 |---|---|
-| backend | pytest 159件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て、平滑化、練習シーンの候補地、経由地の選択）と ruff。DB のテスト10件は Docker の DB が必要 |
+| backend | pytest 166件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て、平滑化、練習シーンの候補地、経由地の選択）と ruff。DB のテスト10件は Docker の DB が必要 |
 | frontend | TypeScript（strict）による型チェック、oxlint |
 | 画面の動作 | Playwright で実際にクリックして確認（ポップアップ、一覧クリックでの地図移動、最短経路の切替、地点の選択・ドラッグ、α、エリア外のエラー表示、県全域での長距離ルート・海の上のエラー） |

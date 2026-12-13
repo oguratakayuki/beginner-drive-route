@@ -49,3 +49,21 @@ export type CautionProps = {
 export type Caution = Feature<Point, CautionProps>
 
 export type CautionCollection = FeatureCollection<Point, CautionProps>
+
+/** 練習シーンの種類（backend の waypoints.SCENES と同じ） */
+export type SceneKind = 'convenience' | 'turnaround'
+
+/** 経由地（練習シーンで立ち寄る場所）の属性 */
+export type WaypointProps = {
+  layer: 'waypoint'
+  order: number // 立ち寄る順（1 から）
+  scene: SceneKind
+  name: string | null // OSM の名前（名前のない駐車場は null）
+  area_m2: number | null // 駐車場の広さ
+}
+
+export type Waypoint = Feature<Point, WaypointProps>
+
+export type WaypointCollection = FeatureCollection<Point, WaypointProps> & {
+  metadata: { unavailable: SceneKind[] } // 近くに寄れる候補がなかったシーン
+}

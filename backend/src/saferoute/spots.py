@@ -2,7 +2,7 @@
 
 候補の種類:
   convenience … 駐車場のあるコンビニ（「コンビニに駐車」の練習）
-                OSM でコンビニの 30m 以内に駐車場の形（ポリゴン）が登録されているものだけ。
+                OSM でコンビニの 30m 以内に、100m² 以上の駐車場の形が登録されているものだけ。
   turnaround  … 誰でも使える、平面の広い駐車場（1,000m² 以上。「方向転換」の練習）
 
 [なぜ「駐車場を確認できたコンビニ」だけにするか]
@@ -63,6 +63,9 @@ _TO_METERS = Transformer.from_crs("EPSG:4326", "EPSG:6670", always_xy=True)
 # --- 候補の条件（2026-12-13 の福岡県の OSM データを見て決めた） ---
 # コンビニと駐車場の距離の上限（m）。駐車場の形の「縁」までの距離で測る
 CONVENIENCE_PARKING_MAX_M = 30.0
+# コンビニの駐車場の広さの下限（m²）。100m² は3〜4台分。これより狭いと、駐車の練習で
+# 空いている枠を選ぶ余地がない（2台分ほどの駐車場が20件あった）
+CONVENIENCE_MIN_PARKING_M2 = 100.0
 # 方向転換に使う駐車場の広さの下限（m²）。普通車の駐車枠1台分＋通路で約30m²。
 # 1,000m² は30台程度で、空いている場所で切り返しができる広さ
 TURNAROUND_MIN_AREA_M2 = 1000.0
@@ -216,9 +219,10 @@ def find_spots(elements: Iterable[dict[str, Any]]) -> list[PracticeSpot]:
         nearby = tree.query(point.buffer(CONVENIENCE_PARKING_MAX_M), predicate="intersects")
         if len(nearby) == 0:
             continue
-        # いちばん近い駐車場の面積を記録する（店の駐車場の広さの目安）
-        nearest = min(nearby, key=lambda i: polygons[i].distance(point))
-        spots.append(_spot("convenience", store, polygons[nearest].area))
+        # 30m 以内でいちばん広い駐車場を、店の駐車場とみなす（広さの目安として記録する）
+        largest = max(polygons[i].area for i in nearby)
+        if largest >= CONVENIENCE_MIN_PARKING_M2:
+            spots.append(_spot("convenience", store, largest))
     return spots
 
 

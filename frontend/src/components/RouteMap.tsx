@@ -17,8 +17,16 @@ import {
 } from 'react-leaflet'
 import type { AreaOutline, RouteData } from '../data'
 import { boundsOf, type LatLng, roundLatLng, toLatLng } from '../geo'
-import { accidentNote, BASELINE_COLOR, CAUTION_COLOR, CAUTION_KIND_LABEL, riskLevel } from '../risk'
-import type { Caution, RouteSegment } from '../types'
+import {
+  accidentNote,
+  BASELINE_COLOR,
+  CAUTION_COLOR,
+  CAUTION_KIND_LABEL,
+  riskLevel,
+  SCENE_LABEL,
+  waypointTitle,
+} from '../risk'
+import type { Caution, RouteSegment, Waypoint } from '../types'
 
 type Props = {
   area: AreaOutline | null // 対象エリアの境界線（取得できるまでは null）
@@ -117,6 +125,10 @@ export function RouteMap({
         />
       ))}
 
+      {data?.waypoints.features.map((waypoint) => (
+        <WaypointMarker key={`waypoint-${waypoint.properties.order}`} waypoint={waypoint} />
+      ))}
+
       <EndpointMarker position={origin} icon={ORIGIN_ICON} onMove={onMoveOrigin} />
       <EndpointMarker position={destination} icon={DESTINATION_ICON} onMove={onMoveDestination} />
 
@@ -203,6 +215,32 @@ function endpointIcon(label: string, className: string): L.DivIcon {
   })
 }
 const ORIGIN_ICON = endpointIcon('出発', 'origin')
+
+/**
+ * 立ち寄る場所（練習シーン）のマーカー。立ち寄る順の番号を四角で表示する。
+ * html に入れるのは数値（order）だけなので、エスケープは不要。名前は Popup（React が描画）に出す。
+ */
+function WaypointMarker({ waypoint }: { waypoint: Waypoint }) {
+  const { order, scene, name, area_m2 } = waypoint.properties
+  const icon = L.divIcon({
+    className: 'waypoint-icon',
+    html: `<span>${order}</span>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+  })
+  return (
+    <Marker position={toLatLng(waypoint.geometry.coordinates)} icon={icon}>
+      <Popup>
+        <strong>
+          {order}. {SCENE_LABEL[scene]}
+        </strong>
+        <div>{waypointTitle(waypoint.properties)}</div>
+        {/* 名前のない駐車場は、呼び名（waypointTitle）にすでに広さが入っている */}
+        {name && area_m2 !== null && <div>駐車場の広さ：約{area_m2.toLocaleString()}m²</div>}
+      </Popup>
+    </Marker>
+  )
+}
 const DESTINATION_ICON = endpointIcon('到着', 'destination')
 
 /** ドラッグで動かせる地点のマーカー。離したときに新しい位置を App に伝える */

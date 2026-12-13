@@ -16,7 +16,8 @@ TestClient を `with` なしで使うと lifespan（起動時の処理）が動�
 import pytest
 from fastapi.testclient import TestClient
 
-from saferoute.api import app, get_network
+from saferoute.api import app, get_candidate_finder, get_network
+from saferoute.waypoints import Candidate
 
 from conftest import EAST, SOUTH
 
@@ -39,8 +40,8 @@ def client(network):
     app.dependency_overrides.clear()
 
 
-def test_get_route_returns_three_geojson(client):
-    """正しい入力なら 200 で、route / baseline / cautions の3つの GeoJSON が返ること。
+def test_get_route_returns_four_geojson(client):
+    """正しい入力なら 200 で、route / baseline / cautions / waypoints の4つの GeoJSON が返ること。
 
     params に辞書を渡すと、?from=...&to=...&alpha=2 のクエリ文字列を作ってくれる。
     """
@@ -50,7 +51,8 @@ def test_get_route_returns_three_geojson(client):
 
     assert response.status_code == 200
     body = response.json()  # レスポンスの JSON を辞書にする（Ruby の JSON.parse(response.body)）
-    assert set(body) == {"route", "baseline", "cautions"}
+    assert set(body) == {"route", "baseline", "cautions", "waypoints"}
+    assert body["waypoints"]["features"] == []  # 練習シーンを指定しなければ経由地なし
     assert body["route"]["type"] == "FeatureCollection"
     assert body["route"]["metadata"]["alpha"] == 2
     assert len(body["cautions"]["features"]) == 1
@@ -113,3 +115,51 @@ def test_get_area_returns_outline(client):
     assert body["geometry"]["type"] == "Polygon"
     # GeoJSON の座標は [経度, 緯度] の順。南西の角 (130.366, 33.574) が含まれること。
     assert [130.366, 33.574] in body["geometry"]["coordinates"][0]
+
+
+# ===========================================================================
+# 練習シーン（scenes）
+# ===========================================================================
+
+
+def test_get_route_with_scene_returns_waypoints(client):
+    """scenes を指定すると、候補を集める関数が呼ばれ、経由地が waypoints に入ること。
+
+    DB の代わりに、交差点 4（北の行き止まり）にコンビニがあることにする関数に差し替える。
+    1（南）→ 3（東）のルートは、4 に寄って戻ってから 3 へ向かう。
+    """
+    calls = []
+
+    def fake_finder(kind, origin, destination):
+        calls.append(kind)  # 呼ばれたシーンを記録しておく
+        return [Candidate(1, kind, "テストマート", 33.586, 130.385, 400.0, node=4)]
+
+    app.dependency_overrides[get_candidate_finder] = lambda: fake_finder
+
+    response = client.get(
+        "/api/route",
+        params={"from": latlon(SOUTH), "to": latlon(EAST), "scenes": "convenience"},
+    )
+
+    assert response.status_code == 200
+    assert calls == ["convenience"]
+    waypoint = response.json()["waypoints"]["features"][0]["properties"]
+    assert waypoint == {
+        "layer": "waypoint",
+        "order": 1,
+        "scene": "convenience",
+        "name": "テストマート",
+        "area_m2": 400,
+    }
+
+
+def test_get_route_with_unknown_scene_is_400(client):
+    """知らない練習シーンは 400 と日本語のメッセージになること。"""
+    app.dependency_overrides[get_candidate_finder] = lambda: lambda *args: []
+
+    response = client.get(
+        "/api/route", params={"from": latlon(SOUTH), "to": latlon(EAST), "scenes": "drift"}
+    )
+
+    assert response.status_code == 400
+    assert "練習シーンの指定が正しくありません" in response.json()["detail"]
