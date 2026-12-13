@@ -6,9 +6,8 @@
 実行: uv run python scripts/compare_alpha.py
 """
 
-from saferoute.fetch import load_graph
+from saferoute.network import load_network
 from saferoute.routing import find_route, nearest_node
-from saferoute.scoring import score_graph
 
 # 比較用の出発地・目的地（名前, 緯度, 経度）のタプル。駅周辺のおおよその位置。
 ORIGIN = ("六本松駅付近", 33.5806, 130.3776)
@@ -18,7 +17,8 @@ ALPHAS = [0, 0.5, 1, 2, 3, 5]
 
 
 def main() -> None:
-    graph = score_graph(load_graph())
+    # ステップ1の分析（道路の種別・車線数だけ）を再現するため、事故は考慮しない
+    graph = load_network(with_accidents=False).graph
     # ORIGIN[1] は緯度、ORIGIN[2] は経度（タプルの添字は0始まり）。
     origin = nearest_node(graph, ORIGIN[1], ORIGIN[2])
     destination = nearest_node(graph, DESTINATION[1], DESTINATION[2])

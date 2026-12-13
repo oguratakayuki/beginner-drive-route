@@ -14,11 +14,11 @@ from dataclasses import dataclass, field
 
 import networkx as nx
 
-from saferoute.area import TargetArea
 from saferoute.caution import Caution, find_cautions
 from saferoute.export import GeoJSON, cautions_to_geojson, route_to_geojson, waypoints_to_geojson
+from saferoute.network import RoadNetwork
 from saferoute.practice import count_skills
-from saferoute.routing import NodeIndex, Route, find_route
+from saferoute.routing import Route, find_route
 from saferoute.waypoints import SCENES, Candidate, WaypointRoute, choose_waypoints
 
 # (緯度, 経度) のタプルに LatLon という別名を付ける（型エイリアス）。
@@ -44,20 +44,6 @@ MAX_SNAP_DISTANCE_M = 1000.0
 # API はこの例外を 400 エラー（リクエストの誤り）に変換し、メッセージをそのまま画面に返す。
 class RouteRequestError(ValueError):
     """入力（地点・α）が原因でルートを作れないことを表す。メッセージは利用者向けの日本語。"""
-
-
-@dataclass(frozen=True)
-class RoadNetwork:
-    """ルートの計算に使うもの一式（サーバーの起動時に1回だけ作り、使い回す）。"""
-
-    graph: nx.MultiDiGraph  # スコア付与済みの道路グラフ
-    area: TargetArea  # 地点を受け付ける範囲
-    index: NodeIndex  # 最寄りの交差点を探すための下準備
-
-    # @classmethod は Ruby の def self.build に相当。graph から index を作る手間をまとめる。
-    @classmethod
-    def build(cls, graph: nx.MultiDiGraph, area: TargetArea) -> "RoadNetwork":
-        return cls(graph=graph, area=area, index=NodeIndex(graph))
 
 
 @dataclass(frozen=True)

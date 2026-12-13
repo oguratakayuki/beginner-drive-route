@@ -14,13 +14,11 @@
 # argparse はコマンドライン引数を解析する標準ライブラリ（Ruby の OptionParser）。
 import argparse
 
-from saferoute.accident_risk import attach_accidents
 from saferoute.config import OUTPUT_DIR
 from saferoute.export import GeoJSON, save_geojson
-from saferoute.fetch import load_area, load_graph
+from saferoute.network import load_network
 from saferoute.routing import DEFAULT_ALPHA
-from saferoute.scoring import score_graph
-from saferoute.service import RoadNetwork, parse_latlon, plan_route, plan_to_geojson
+from saferoute.service import parse_latlon, plan_route, plan_to_geojson
 
 DEFAULT_ORIGIN = "33.5806,130.3776"  # 六本松駅付近
 DEFAULT_DESTINATION = "33.5916,130.3988"  # 天神駅付近
@@ -66,9 +64,8 @@ def main() -> None:
     parser.add_argument("--alpha", type=float, default=DEFAULT_ALPHA, help="リスク回避度 α")
     args = parser.parse_args()  # args.origin, args.destination, args.alpha で値を読める
 
-    graph = load_graph()
-    attach_accidents(graph)  # DB から事故件数を読む（DB が動いていなければ考慮しない）
-    network = RoadNetwork.build(score_graph(graph), load_area())
+    # 道路グラフ・事故（DB が動いていなければ考慮しない）・スコアをまとめて用意する（API と同じ）
+    network = load_network()
     graph = network.graph
     # 入力チェックからルート探索・要注意ポイントまでは、API と共通の plan_route に任せる。
     plan = plan_route(

@@ -34,16 +34,13 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from saferoute.accident_risk import attach_accidents
 from saferoute.db import make_engine
 from saferoute.export import GeoJSON
-from saferoute.fetch import load_area, load_graph
+from saferoute.network import RoadNetwork, load_network
 from saferoute.routing import DEFAULT_ALPHA
-from saferoute.scoring import score_graph
 from saferoute.service import (
     MAX_ALPHA,
     CandidateFinder,
-    RoadNetwork,
     RouteRequestError,
     parse_latlon,
     plan_route,
@@ -55,12 +52,11 @@ from saferoute.waypoints import find_candidates
 # lifespan：サーバーの起動時と終了時に1回だけ実行する処理。
 # 道路グラフの読み込み（約2秒）・事故件数の読み込み・スコア付与（約4秒）は時間がかかるので、
 # リクエストごとではなく起動時に1回だけ行い、app.state（アプリ全体で共有する入れ物）に置いておく。
-# 事故件数は DB から読む。DB が動いていなければ、事故を考慮せずに起動する（attach_accidents）。
+# 組み立ての順番（事故 → スコア）は load_network（network.py）にまとめてある。
+# 事故件数は DB から読む。DB が動いていなければ、事故を考慮せずに起動する。
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    graph = load_graph()
-    attach_accidents(graph)  # スコアの計算（score_graph）より前に書き込んでおく
-    app.state.network = RoadNetwork.build(score_graph(graph), load_area())
+    app.state.network = load_network()
     yield  # ここでサーバーが動き続ける。yield の後に書いた処理は終了時に実行される
 
 

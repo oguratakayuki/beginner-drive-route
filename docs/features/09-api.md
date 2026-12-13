@@ -81,7 +81,7 @@ def plan_route(network, origin, destination, alpha) -> RoutePlan:
 - **道路から遠い地点も弾きます。** OSM の県の境界は海の上まで含むので、玄界灘をクリックすると「いちばん近い岸の交差点」が出発点になってしまいます。
   最寄りの交差点まで 1km を超えたらエラーにしました。山道は交差点の間が長いこともあるので、ゆとりを持たせています。
 
-### 起動時に用意するもの（RoadNetwork）
+### 起動時に用意するもの（RoadNetwork・network.py）
 
 ```python
 @dataclass(frozen=True)
@@ -97,13 +97,25 @@ class RoadNetwork:
 
 - `NodeIndex` は、全ノードの緯度・経度を NumPy の配列にしておくクラスです。配列を作るのに約0.3秒かかるので、リクエストごとではなく起動時に1回だけ作ります。探すのは1回約5ms です。
 - 3つをまとめて1つの引数にしたので、API・コマンド・テストのどれからも `plan_route(network, ...)` と同じ形で呼べます。
+- 組み立ては [`network.py`](../../backend/src/saferoute/network.py) の `load_network()` 1か所にまとめています（[Issue #10](https://github.com/oguratakayuki/beginner-drive-route/issues/10)）。
+  「道路グラフ → 事故件数 → リスクスコア」の順番を間違えると、エラーにならずに事故がルートに反映されなくなるため、API とスクリプトが同じ関数を使うようにしました。
+
+```python
+def prepare_graph(graph, *, with_accidents=True):
+    if with_accidents:
+        attach_accidents(graph)    # 事故件数（DB）を先に書き込む
+    return score_graph(graph)      # その後でスコアを付ける
+
+def load_network(*, with_accidents=True) -> RoadNetwork:
+    return RoadNetwork.build(prepare_graph(load_graph(), with_accidents=with_accidents), load_area())
+```
 
 ### API（api.py）
 
 ```python
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.network = RoadNetwork.build(score_graph(load_graph()), load_area())  # 起動時に1回だけ
+    app.state.network = load_network()  # 起動時に1回だけ（network.py）
     yield
 
 app = FastAPI(title="初心者ドライバー向け練習ルート API", lifespan=lifespan)

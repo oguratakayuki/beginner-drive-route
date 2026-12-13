@@ -45,7 +45,7 @@ flowchart LR
 | 6 | [データ読み込み](features/06-data-loading.md) | 地点・α が変わるたびに API からルートを取り直す。古いリクエストは中止する | 地点・α → `RouteState` | `data.ts`, `types.ts` |
 | 7 | [地図表示](features/07-map.md) | ルートをリスクで色分けし、最短経路・要注意ポイント・出発/到着を描く。クリックで地点を置き、ドラッグで動かす。「全体を表示」ボタン | `RouteData` → 地図 | `components/RouteMap.tsx`, `geo.ts`, `risk.ts` |
 | 8 | [サイドパネル](features/08-side-panel.md) | 地点の選択・α のスライダー・最短経路との比較表・凡例・要注意ポイント一覧（クリックで地図移動） | `RouteState` → パネル | `components/SidePanel.tsx`, `App.tsx` |
-| 9 | [ルート API](features/09-api.md) | `GET /api/route` で地点と α を受け取り、機能3〜5をその場で実行して返す。入力の誤りは日本語の理由付きで 400 | 地点・α → GeoJSON 3つ | `api.py`, `service.py` |
+| 9 | [ルート API](features/09-api.md) | `GET /api/route` で地点と α を受け取り、機能3〜5をその場で実行して返す。入力の誤りは日本語の理由付きで 400 | 地点・α → GeoJSON 3つ | `api.py`, `service.py`, `network.py` |
 | 10 | [データベースと開発環境](features/10-database.md) | Docker Compose で DB（PostgreSQL + PostGIS）と backend を起動する。テーブルは Alembic のマイグレーションで作る。記録・集計するデータ（事故データなど）の置き場所 | `DATABASE_URL` → テーブル `accidents` | `compose.yaml`, `db.py`, `migrations/` |
 | 11 | [交通事故データの取り込み](features/11-accident-import.md) | 警察庁のオープンデータ（2019〜2025年）から福岡県の事故を読み取り、度分秒を10進数にして DB に保存する（144,368件）。取り込み直しても重複しない | CSV → `accidents` | `accidents.py`, `scripts/import_accidents.py` |
 | 12 | [事故の道路への割り当て](features/12-accident-assignment.md) | 道路グラフの写しを DB に置き、事故を PostGIS の最近傍検索で最寄りの交差点（30m・交差点付近は60m 以内）か道路区間（30m 以内）に割り当てる | `accidents` ＋ グラフ → `accident_assignments` | `road_store.py`, `scripts/assign_accidents.py` |
@@ -80,6 +80,6 @@ backend のファイルは `backend/src/saferoute/`、frontend のファイル�
 
 | 対象 | 方法 |
 |---|---|
-| backend | pytest 180件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て、平滑化、練習シーンの候補地、経由地の選択、練習できる動作の数え方）と ruff。DB のテスト10件は Docker の DB が必要 |
+| backend | pytest 183件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て、平滑化、練習シーンの候補地、経由地の選択、練習できる動作の数え方）と ruff。DB のテスト10件は Docker の DB が必要 |
 | frontend | TypeScript（strict）による型チェック、oxlint |
 | 画面の動作 | Playwright で実際にクリックして確認（ポップアップ、一覧クリックでの地図移動、最短経路の切替、地点の選択・ドラッグ、α、エリア外のエラー表示、県全域での長距離ルート・海の上のエラー） |

@@ -32,6 +32,8 @@ SETTINGS = [(0.0, 0.0), (0.3, 100.0), (0.5, 200.0), (1.0, 400.0)]
 
 
 def main() -> None:
+    # 事故の重みを変えてスコアを付け直す比較なので、load_network（重みは固定）は使わず、
+    # 事故件数だけを書き込んだグラフを用意して、下のループで score_graph を呼び分ける
     graph = load_graph()
     if not attach_accidents(graph):
         raise SystemExit("事故データを読み込めませんでした")

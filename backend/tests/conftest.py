@@ -21,8 +21,8 @@ from sqlalchemy.orm import Session
 from saferoute.accidents import JST
 from saferoute.area import TargetArea
 from saferoute.db import DEFAULT_TEST_DATABASE_URL, SRID, Accident, make_engine
+from saferoute.network import RoadNetwork
 from saferoute.scoring import score_graph
-from saferoute.service import RoadNetwork
 
 # テスト用の対象エリア。本物は福岡県の境界（複雑なポリゴン）だが、テストでは
 # 「中と外」がひと目でわかる矩形にする（値はステップ3a までの中央区の範囲）。

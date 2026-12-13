@@ -8,11 +8,9 @@ import time
 
 from sqlalchemy.orm import Session
 
-from saferoute.accident_risk import attach_accidents
 from saferoute.db import make_engine
-from saferoute.fetch import load_graph
-from saferoute.routing import DEFAULT_ALPHA, NodeIndex, find_route
-from saferoute.scoring import score_graph
+from saferoute.network import load_network
+from saferoute.routing import DEFAULT_ALPHA, find_route
 from saferoute.waypoints import SCENES, choose_waypoints, find_candidates
 
 TRIPS = [
@@ -28,10 +26,8 @@ SCENE_SETS = [["convenience"], ["turnaround"], ["convenience", "turnaround"]]
 
 
 def main() -> None:
-    graph = load_graph()
-    attach_accidents(graph)
-    score_graph(graph)
-    index = NodeIndex(graph)
+    network = load_network()  # API と同じ状態の道路グラフ（事故・スコア付き）
+    graph, index = network.graph, network.index
     with Session(make_engine()) as session:
         for name, origin, destination in TRIPS:
             o, d = index.nearest(*origin).node, index.nearest(*destination).node

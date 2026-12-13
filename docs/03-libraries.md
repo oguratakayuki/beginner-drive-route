@@ -28,7 +28,7 @@
 
 | モジュール | 用途 | 使う場所 |
 |---|---|---|
-| `dataclasses` | 書き換えできない値・結果の型（`TargetArea`, `RoadNetwork`, `Route`, `Caution`, `FactorResult` など） | area, service, routing, caution, scoring |
+| `dataclasses` | 書き換えできない値・結果の型（`TargetArea`, `RoadNetwork`, `Route`, `Caution`, `FactorResult` など） | area, network, service, routing, caution, scoring |
 | `pickle` | 道路グラフを速く読み込むための写しの保存（GraphML 15秒 → pickle 2秒） | fetch |
 | `abc` | リスク要因の基底クラス `RiskFactor`（抽象メソッド `evaluate`） | scoring |
 | `pathlib` | 保存先パスの組み立て、ディレクトリ作成 | config, export |
@@ -48,7 +48,7 @@
 | ツール | 用途 |
 |---|---|
 | **uv** | Python のバージョン管理・仮想環境・依存関係の管理（`uv sync`, `uv run`） |
-| **pytest** | テスト（180件。`db` の印が付いた10件は Docker の DB が必要） |
+| **pytest** | テスト（183件。`db` の印が付いた10件は Docker の DB が必要） |
 | **Docker Compose** | DB（PostgreSQL 17 + PostGIS 3.5、`imresamu/postgis`）と backend の起動 |
 | **httpx2** | FastAPI の `TestClient` が内部で使う HTTP クライアント（テストのときだけ） |
 | **ruff** | lint とフォーマット |
