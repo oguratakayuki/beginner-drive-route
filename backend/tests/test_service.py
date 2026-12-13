@@ -2,7 +2,7 @@
 
 [このファイルが担保すること]
 - 緯度経度の文字列を正しく読み、形式の誤りを利用者向けのエラー（RouteRequestError）にすること
-- 正しい入力から、ルート・比較用の最短経路・要注意ポイントがそろって作られること
+- 正しい入力から、ルート・比較用の最短経路・要注意ポイント・練習できる動作がそろって作られること
 - 計算できない入力（エリア外・道路から遠い・同じ地点・到着できない・α の範囲外）を、
   プログラムの異常終了ではなく RouteRequestError として知らせること
 
@@ -73,6 +73,18 @@ def test_plan_route_builds_route_baseline_and_cautions(network):
     assert plan.route.alpha == 2
     assert plan.baseline.alpha == 0  # 比較用は必ず α=0
     assert [c.node for c in plan.cautions] == [2]
+
+
+def test_plan_route_counts_skills_for_route_and_baseline(network):
+    """練習できる動作を、ルートと比較用の最短経路の両方について数えること。
+
+    計算は plan_route で済ませ、GeoJSON への変換（plan_to_geojson）は結果を写すだけにしている。
+    1 → 2 → 3 は「十字路 2 で primary へ右折」なので、どちらも右折1回・合流1回。
+    """
+    plan = plan_route(network, SOUTH, EAST, alpha=2)
+
+    assert {s.kind: s.count for s in plan.skills} == {"right_turn": 1, "merge": 1}
+    assert {s.kind: s.count for s in plan.baseline_skills} == {"right_turn": 1, "merge": 1}
 
 
 def test_plan_to_geojson_has_four_layers(network):

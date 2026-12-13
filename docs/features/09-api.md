@@ -73,8 +73,18 @@ def plan_route(network, origin, destination, alpha) -> RoutePlan:
         baseline = find_route(graph, origin_node, destination_node, alpha=0)
     except nx.NetworkXNoPath:
         raise RouteRequestError("出発地から到着地へ車で行けるルートが見つかりません") from None
-    return RoutePlan(route=route, baseline=baseline, cautions=find_cautions(graph, route))
+    return RoutePlan(
+        route=route,
+        baseline=baseline,
+        cautions=find_cautions(graph, route),
+        skills=count_skills(graph, route),             # 練習できる動作（機能16）
+        baseline_skills=count_skills(graph, baseline),
+    )
 ```
+
+（練習シーンの経由地の処理は省略。[機能15](15-waypoints.md)）
+
+計算はすべて `plan_route` で済ませ、`plan_to_geojson` は結果を GeoJSON の形に写すだけにしています（[Issue #4](https://github.com/oguratakayuki/beginner-drive-route/issues/4)）。
 
 - **利用者の入力が原因のエラー**は、すべて `RouteRequestError`（日本語のメッセージ付き）にそろえます。API はこれを 400 に変換するだけです。
 - エリア外の地点を弾くのは、道路データがないために、最寄りの交差点がエリアの端の無関係な場所になってしまうからです。

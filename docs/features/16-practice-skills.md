@@ -4,7 +4,7 @@
 |---|---|
 | ファイル | [`practice.py`](../../backend/src/saferoute/practice.py), [`roads.py`](../../backend/src/saferoute/roads.py)（`is_merge`）, [`export.py`](../../backend/src/saferoute/export.py), [`SidePanel.tsx`](../../frontend/src/components/SidePanel.tsx)（`Skills`） |
 | 入力 | ルート（`Route`）と道路グラフ |
-| 出力 | 動作ごとの回数（`SkillCount`）。API では `route.metadata.skills`・`baseline.metadata.skills` |
+| 出力 | 動作ごとの回数（`SkillCount`）。`plan_route` が `RoutePlan.skills`・`baseline_skills` に入れ、API では `route.metadata.skills`・`baseline.metadata.skills` |
 | 主なライブラリ | NetworkX（グラフの属性を読むだけ） |
 
 ## 目的
