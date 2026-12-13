@@ -102,6 +102,10 @@ def engine():
         with engine.connect():
             pass
     except OperationalError:
+        # CI では DB を必ず用意するので、つながらなければ skip ではなく失敗にする
+        # （skip のままだと、DB のテストが1件も走らないまま「成功」に見えてしまう）
+        if os.environ.get("REQUIRE_TEST_DB"):
+            pytest.fail(f"テスト用の DB に接続できません: {url}")
         pytest.skip("テスト用の DB に接続できません（docker compose up -d db で起動してください）")
 
     # Alembic をコードから呼び、テスト用のデータベースを最新の状態にする

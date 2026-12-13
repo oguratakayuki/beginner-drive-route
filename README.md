@@ -1,5 +1,7 @@
 # beginner-drive-route
 
+[![CI](https://github.com/oguratakayuki/beginner-drive-route/actions/workflows/ci.yml/badge.svg)](https://github.com/oguratakayuki/beginner-drive-route/actions/workflows/ci.yml)
+
 福岡県全域を対象にした、初心者ドライバー向け練習ルート作成 MVP（ステップ3a までは福岡市中央区の六本松〜天神で作り、県全域に広げた）。
 将来的に防犯・防災マップへ拡張することを前提に設計しています。
 
@@ -31,6 +33,17 @@ uv run pytest                             # テスト
 初回実行時に Overpass API から福岡県全域の道路データを取得し、`backend/data/cache/` に保存します。
 **初回は約46分かかります**（約25万交差点・約68万区間。Overpass API への12回の問い合わせと混雑による待ち時間）。
 2回目以降はキャッシュから数秒で読み込みます。メモリは約1.4GB 使います。
+
+## CI（GitHub Actions）
+
+push と PR のたびに [`.github/workflows/ci.yml`](.github/workflows/ci.yml) が次を実行します。
+
+| ジョブ | 内容 |
+|---|---|
+| backend | `ruff check`・`ruff format --check`・`pytest`（PostGIS のサービスコンテナを立て、DB のテストも skip せずに実行） |
+| frontend | `npm run lint`（oxlint）・`npm run build`（型チェックとビルド） |
+
+CI では環境変数 `REQUIRE_TEST_DB=1` を付けるので、DB に接続できないときは skip ではなく失敗になります。
 
 ## 起動（API ＋ 画面）
 
