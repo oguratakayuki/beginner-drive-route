@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`accident_risk.py`](../../backend/src/saferoute/accident_risk.py), [`scoring/factors.py`](../../backend/src/saferoute/scoring/factors.py)（`AccidentFactor`）, [`scoring/score.py`](../../backend/src/saferoute/scoring/score.py)（交差点の負担）, [`scripts/compare_accidents.py`](../../backend/scripts/compare_accidents.py) |
+| ファイル | [`accident_risk.py`](../../backend/src/saferoute/accident_risk.py)（平滑化の計算）, [`accident_store.py`](../../backend/src/saferoute/accident_store.py)（DB からの読み込み）, [`scoring/factors.py`](../../backend/src/saferoute/scoring/factors.py)（`AccidentFactor`）, [`scoring/score.py`](../../backend/src/saferoute/scoring/score.py)（交差点の負担）, [`scripts/compare_accidents.py`](../../backend/scripts/compare_accidents.py) |
 | 入力 | DB の `accident_assignments`（[機能12](12-accident-assignment.md)）、道路グラフ |
 | 出力 | グラフのノード・エッジに `accident_count`・`accident_score`、エッジに `junction_penalty_m`。画面には「事故の記録」「事故多発」の表示 |
 | 主なライブラリ | なし（計算はすべて自作。`math.log` のみ） |
@@ -15,9 +15,9 @@
 ## 処理の流れ（API の起動時）
 
 ```
-attach_accidents(graph)               … DB が動いていなければ警告を出して何もしない
+attach_accidents(graph)               … accident_store.py。DB が動いていなければ警告を出して何もしない
   load_accident_counts()              … 交差点・区間ごとの件数を SQL で集計（割り当てがある場所だけ）
-  apply_accident_counts()
+  apply_accident_counts()             … ここから accident_risk.py（DB を知らない計算）
     ├─ 交差点：fit_gamma_prior（3方向以上の交差点 20.8万か所）→ 平滑化 → 相対リスク → 0〜1
     └─ 区間  ：fit_gamma_prior（長さを機会の量に 35.1万本）    → 平滑化 → 相対リスク → 0〜1
 score_graph(graph)
@@ -118,9 +118,11 @@ $$
 | 区間のポップアップ | 理由に「この区間の事故 3件」 |
 | フッター | 出典：警察庁「交通事故統計情報のオープンデータ」を加工して作成（利用規約 PDL1.0 で必要） |
 
+計算（`accident_risk.py`）と DB とのやりとり（`accident_store.py`）を分けているので、平滑化は DB なしでテストでき、DB の失敗を扱う（事故なしで続ける）のは `accident_store.py` だけです（[Issue #3](https://github.com/oguratakayuki/beginner-drive-route/issues/3)）。
+
 ## テスト
 
-[`test_accident_risk.py`](../../backend/tests/test_accident_risk.py)（12件）ほか：
+[`test_accident_risk.py`](../../backend/tests/test_accident_risk.py)（10件）、[`test_accident_store.py`](../../backend/tests/test_accident_store.py)（2件）ほか：
 
 | テスト | 担保すること |
 |---|---|

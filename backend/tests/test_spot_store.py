@@ -1,6 +1,7 @@
-"""spot_store（練習シーンの候補地を DB から読む）のテスト。Docker の DB が必要。
+"""spot_store（練習シーンの候補地を DB に保存し、読む）のテスト。Docker の DB が必要。
 
 [このファイルが担保すること]
+- 保存し直すと、前回の候補が消えて今回の分だけになること
 - 直線の寄り道（出発地からの距離 ＋ 到着地までの距離）が小さい順に読むこと
 - 読んだ候補地を交差点に対応づけ、同じ交差点の候補と、道路から遠い候補を除くこと
   （除き方そのものは test_waypoints.py の pick_candidates で確かめている。
@@ -8,10 +9,12 @@
 """
 
 import pytest
+from sqlalchemy import func, select
 
+from saferoute.db import Spot
 from saferoute.routing import NodeIndex
-from saferoute.spot_store import DbCandidateFinder
-from saferoute.spots import PracticeSpot, save_spots
+from saferoute.spot_store import DbCandidateFinder, save_spots
+from saferoute.spots import PracticeSpot
 
 from conftest import CENTER, EAST
 
@@ -21,6 +24,19 @@ def spot(osm_id: int, lat: float, lon: float) -> PracticeSpot:
         kind="convenience", osm_type="node", osm_id=osm_id, name=f"店{osm_id}",
         lat=lat, lon=lon, area_m2=500.0, tags={},
     )  # fmt: skip
+
+
+@pytest.mark.db
+def test_save_spots_replaces_previous(session):
+    """保存し直すと、前回の候補が消えて今回の分だけになること。"""
+    save_spots(session, [spot(1, *CENTER), spot(2, *EAST)])
+    session.commit()
+    save_spots(session, [spot(3, *EAST)])
+    session.commit()
+
+    assert session.scalar(select(func.count()).select_from(Spot)) == 1
+    saved = session.scalars(select(Spot)).one()
+    assert (saved.kind, saved.osm_id) == ("convenience", 3)
 
 
 @pytest.mark.db

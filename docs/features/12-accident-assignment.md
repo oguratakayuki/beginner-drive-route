@@ -72,6 +72,8 @@ assign_accidents()   … 最寄りを探して割り当て（約12秒）
 
 ### 対面通行を1本にまとめる（undirected_edges）
 
+事故の平滑化（[機能13](13-accident-risk.md)）でも同じまとめ方を使うので、DB を使わない `roads.py` に置いています。
+
 ```python
 for u, v, key, data in graph.edges(keys=True, data=True):
     if u > v and graph.has_edge(v, u, key):

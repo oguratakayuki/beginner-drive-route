@@ -5,22 +5,20 @@
 - 駐車場の面積をメートル単位で正しく測ること（緯度経度のままだと「度²」になってしまう）
 - コンビニは、30m 以内に駐車場の形があるものだけを候補にすること
 - 方向転換の候補は、1,000m² 以上の駐車場だけにすること
-- DB に保存し直すと、前回の候補が残らないこと
+
+どれも DB を使わない（DB への保存は test_spot_store.py）。
 
 OSM の要素は、Overpass API が返す JSON と同じ形の辞書を手で作る。
 """
 
 import pytest
-from sqlalchemy import func, select
 
-from saferoute.db import Spot
 from saferoute.spots import (
     PracticeSpot,
     element_center,
     find_spots,
     is_usable_parking,
     parking_polygon,
-    save_spots,
 )
 
 # 福岡市中央区あたり。この緯度では、1m ≈ 緯度 1/110,900 度、経度 1/92,800 度
@@ -172,23 +170,3 @@ def test_turnaround_needs_1000_square_meters():
     ]
 
     assert kinds_by_id(find_spots(elements)) == {1: "turnaround"}
-
-
-# ===========================================================================
-# DB への保存（Docker の DB が必要）
-# ===========================================================================
-
-
-@pytest.mark.db
-def test_save_spots_replaces_previous(session):
-    """保存し直すと、前回の候補が消えて今回の分だけになること。"""
-    first = find_spots([square_parking(1, 0, 0, 40), square_parking(2, 1000, 0, 40)])
-    save_spots(session, first)
-    session.commit()
-    second = find_spots([square_parking(3, 0, 0, 40)])
-    save_spots(session, second)
-    session.commit()
-
-    assert session.scalar(select(func.count()).select_from(Spot)) == 1
-    saved = session.scalars(select(Spot)).one()
-    assert (saved.kind, saved.osm_id) == ("turnaround", 3)

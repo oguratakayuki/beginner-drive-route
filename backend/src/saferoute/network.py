@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 import networkx as nx
 
-from saferoute.accident_risk import attach_accidents
+from saferoute.accident_store import attach_accidents
 from saferoute.area import TargetArea
 from saferoute.fetch import load_area, load_graph
 from saferoute.routing import NodeIndex

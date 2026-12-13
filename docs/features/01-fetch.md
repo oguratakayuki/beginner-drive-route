@@ -75,6 +75,8 @@ class TargetArea:
 
 ### 取得とキャッシュ（fetch.py）
 
+OSM（Overpass API）との通信は、このファイルに集めています。練習シーンの候補地の元データ（コンビニ・駐車場）の取得（`download_spot_elements`）もここにあります（[機能14](14-practice-spots.md)）。通信を伴うので、自動テストの対象外です。
+
 ```python
 def load_graph(force_download: bool = False) -> nx.MultiDiGraph:
     if not force_download:

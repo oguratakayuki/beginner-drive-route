@@ -19,7 +19,8 @@ from shapely.geometry import LineString
 from sqlalchemy import select
 
 from saferoute.db import AccidentAssignment
-from saferoute.road_store import assign_accidents, edge_line, load_roads, undirected_edges
+from saferoute.road_store import assign_accidents, edge_line, load_roads
+from saferoute.roads import undirected_edges
 
 from conftest import add_accident
 

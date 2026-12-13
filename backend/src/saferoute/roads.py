@@ -10,8 +10,10 @@ GeoJSON（export.py）などが共通で使う「道路の基礎知識」をこ�
   2. OSM タグの読み取り（文字列・リスト・欠損のゆれを吸収する）
   3. 角度の計算（純粋関数）
   4. 「大きな道路」の判定と、合流の判定
+  5. 向きを区別しない道路区間の列挙（事故の割り当て・平滑化で使う）
 """
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -328,3 +330,24 @@ def is_merge(in_road: Road, out_road: Road) -> bool:
     in_rank = road_rank(in_road.get("highway"))
     out_rank = road_rank(out_road.get("highway"))
     return is_major(out_road) and (not is_major(in_road) or out_rank > in_rank)
+
+
+# ---------------------------------------------------------------------------
+# 5. 向きを区別しない道路区間
+# ---------------------------------------------------------------------------
+
+
+def undirected_edges(graph: nx.MultiDiGraph) -> Iterator[tuple[int, int, int, dict[str, Any]]]:
+    """向きを区別しない道路区間を1本ずつ返す。
+
+    対面通行の道路は u→v と v→u の2本の有向エッジなので、u < v の向きだけを残す。
+    逆向きのない一方通行は、そのままの向きで残す。
+    DB への写し（road_store.py）と事故の平滑化（accident_risk.py）で、
+    同じまとめ方にするために共有する。
+    yield で1本ずつ返す（Ruby の Enumerator と同じく、呼ぶ側が for で順に受け取る）。
+    """
+    for u, v, key, data in graph.edges(keys=True, data=True):
+        # 「u > v で、逆向き（同じ key）がある」ものは、もう一方（u < v）で数えるので飛ばす
+        if u > v and graph.has_edge(v, u, key):
+            continue
+        yield u, v, key, data

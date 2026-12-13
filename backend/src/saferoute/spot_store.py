@@ -1,4 +1,7 @@
-"""練習シーンの候補地を DB（PostGIS）から読む（waypoints.CandidateFinder の DB 版）。
+"""練習シーンの候補地を DB（PostGIS）に保存し、読む（waypoints.CandidateFinder の DB 版）。
+
+  保存：spots.find_spots で選んだ候補地を practice_spots に入れ替える（save_spots）
+  読む：ルートの出発地・到着地の近くの候補を集める（DbCandidateFinder）
 
 経由地を選ぶ計算（waypoints.py）は DB を知らない。このファイルが SQL を持ち、
 読んだ候補地を waypoints.pick_candidates に渡して、交差点に対応づけてもらう。
@@ -6,10 +9,12 @@
     DbCandidateFinder.find ─▶ SQL（直線の寄り道が小さい順）─▶ pick_candidates ─▶ Candidate の一覧
 """
 
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from sqlalchemy.orm import Session
 
+from saferoute.db import SRID, Spot
 from saferoute.routing import NodeIndex
+from saferoute.spots import PracticeSpot
 from saferoute.waypoints import (
     CANDIDATES_PER_SCENE,
     Candidate,
@@ -17,6 +22,38 @@ from saferoute.waypoints import (
     NearbySpot,
     pick_candidates,
 )
+
+# ===========================================================================
+# 候補地の保存（scripts/fetch_spots.py から使う）
+# ===========================================================================
+
+
+def save_spots(session: Session, spots: list[PracticeSpot]) -> None:
+    """候補地を DB に入れ替える（前回の分は消す）。"""
+    session.execute(text("TRUNCATE practice_spots RESTART IDENTITY"))
+    if not spots:
+        return
+    rows = [
+        {
+            "kind": s.kind,
+            "osm_type": s.osm_type,
+            "osm_id": s.osm_id,
+            "name": s.name,
+            "area_m2": s.area_m2,
+            "geom": f"SRID={SRID};POINT({s.lon} {s.lat})",  # (経度 緯度) の順
+            "tags": s.tags,
+        }
+        for s in spots
+    ]
+    # 1件に7個の値があるので、数千件をまとめると1回の値の数の上限（65,535個）を超えうる。
+    # 5,000件（35,000個）ずつに分けて入れる
+    for start in range(0, len(rows), 5000):
+        session.execute(insert(Spot), rows[start : start + 5000])
+
+
+# ===========================================================================
+# 候補の読み込み（API から使う）
+# ===========================================================================
 
 # 直線距離で近い順に並べる SQL。::geography でメートル単位の距離にする（機能12 と同じ）。
 # 同じ交差点に寄る候補が重なることがあるので、K の3倍を取ってから重複を除く

@@ -12,9 +12,10 @@ from sqlalchemy.orm import Session
 
 from saferoute.config import DATA_DIR
 from saferoute.db import make_engine
-from saferoute.fetch import load_graph
+from saferoute.fetch import download_spot_elements, load_graph, load_spot_elements
 from saferoute.routing import NodeIndex
-from saferoute.spots import download_osm, find_spots, load_elements, save_spots
+from saferoute.spot_store import save_spots
+from saferoute.spots import find_spots
 
 RAW_FILE = DATA_DIR / "raw" / "osm" / "fukuoka_spots.json"
 
@@ -28,8 +29,8 @@ def main() -> None:
 
     if args.refresh or not RAW_FILE.exists():
         print("Overpass API から取得中…")
-        download_osm(RAW_FILE)
-    elements = load_elements(RAW_FILE)
+        download_spot_elements(RAW_FILE)
+    elements = load_spot_elements(RAW_FILE)
     spots = find_spots(elements)
 
     with Session(make_engine()) as session:

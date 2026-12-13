@@ -17,7 +17,7 @@ from sqlalchemy import bindparam, insert, text
 from sqlalchemy.orm import Session
 
 from saferoute.db import SRID, RoadEdge, RoadNode
-from saferoute.roads import as_list
+from saferoute.roads import as_list, undirected_edges
 
 # 割り当てのルール（2019〜2025年の距離の分布を見て決めた。設計書 step3 §5.2）
 #
@@ -38,19 +38,6 @@ BATCH_SIZE = 10_000
 
 # 最寄りの候補をいくつ取ってから、メートルで測り直すか（下の SQL の説明を参照）
 CANDIDATES = 5
-
-
-def undirected_edges(graph: nx.MultiDiGraph) -> Iterator[tuple[int, int, int, dict[str, Any]]]:
-    """向きを区別しない道路区間を1本ずつ返す。
-
-    対面通行の道路は u→v と v→u の2本の有向エッジなので、u < v の向きだけを残す。
-    逆向きのない一方通行は、そのままの向きで残す。
-    """
-    for u, v, key, data in graph.edges(keys=True, data=True):
-        # 「u > v で、逆向き（同じ key）がある」ものは、もう一方（u < v）で数えるので飛ばす
-        if u > v and graph.has_edge(v, u, key):
-            continue
-        yield u, v, key, data
 
 
 def edge_line(graph: nx.MultiDiGraph, u: int, v: int, data: dict[str, Any]) -> LineString:

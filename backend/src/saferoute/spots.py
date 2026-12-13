@@ -1,4 +1,4 @@
-"""練習シーンの候補地（コンビニの駐車場・広い駐車場）を OSM から集める（設計書 step3 §6.2）。
+"""練習シーンの候補地（コンビニの駐車場・広い駐車場）を、OSM の要素から選ぶ（設計書 step3 §6.2）。
 
 候補の種類:
   convenience … 駐車場のあるコンビニ（「コンビニに駐車」の練習）
@@ -13,48 +13,21 @@
 [距離と面積の測り方]
 緯度経度のままだと「度」の単位になるので、平面直角座標系 II 系（九州北部用。EPSG:6670、
 単位はメートル）に変換してから測る。地図の投影法の一つで、狭い範囲なら距離・面積の誤差がごく小さい。
+
+このファイルは判定（計算）だけを持つ。OSM（Overpass API）からの取得は fetch.py、
+DB への保存は spot_store.py にある。
+
+    fetch.download_spot_elements ─▶ find_spots（このファイル）─▶ spot_store.save_spots
 """
 
-import json
-import logging
-import time
 from collections.abc import Iterable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
-import requests
 import shapely
 from pyproj import Transformer
 from shapely.geometry import Point, Polygon
 from shapely.strtree import STRtree
-from sqlalchemy import insert, text
-from sqlalchemy.orm import Session
-
-from saferoute.db import SRID, Spot
-
-logger = logging.getLogger(__name__)
-
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
-
-# Overpass QL（OSM のデータを条件で取り出す問い合わせ言語）。
-#   area[...]->.pref     … 福岡県の行政界を「pref」という名前で覚える
-#   nwr[...](area.pref)  … 県の中の node / way / relation のうち、タグが一致するもの
-#   out center tags      … 形は中心点だけ、タグ付きで出す（コンビニは位置だけ分かればよい）
-#   out geom tags        … 形をまるごと出す（駐車場は面積と、コンビニとの距離を測るため）
-# 道路グラフ全体の取得（46分）と違い、タグを絞っているので1分ほどで返ってくる。
-OVERPASS_QUERY = """
-[out:json][timeout:300];
-area["name"="福岡県"]["admin_level"="4"]->.pref;
-nwr["shop"="convenience"](area.pref);
-out center tags;
-nwr["amenity"="parking"](area.pref);
-out geom tags;
-"""
-
-# Overpass は混雑すると 429 / 502 / 504 を返す。待ち時間を倍にしながら、この回数まで試す
-MAX_ATTEMPTS = 5
-FIRST_WAIT_SECONDS = 30
 
 # 緯度経度（EPSG:4326）→ 平面直角座標系 II 系（EPSG:6670、メートル）
 # always_xy=True：座標を (経度, 緯度) の順で受け渡す（shapely・GeoJSON と同じ順）
@@ -95,35 +68,6 @@ class PracticeSpot:
     lon: float
     area_m2: float | None  # 駐車場の面積（コンビニは、その横の駐車場の面積）
     tags: dict[str, str]
-
-
-# ===========================================================================
-# 取得（通信）
-# ===========================================================================
-
-
-def download_osm(path: Path) -> None:
-    """Overpass API から福岡県のコンビニと駐車場を取得し、JSON のまま保存する。"""
-    wait = FIRST_WAIT_SECONDS
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        response = requests.post(OVERPASS_URL, data={"data": OVERPASS_QUERY}, timeout=400)
-        # 混雑による失敗なら、待ってからやり直す（指数バックオフ。待ち時間を毎回倍にする）
-        if response.status_code in (429, 502, 504) and attempt < MAX_ATTEMPTS:
-            logger.warning(
-                "Overpass が混雑しています（%s）。%d秒後に再試行", response.status_code, wait
-            )
-            time.sleep(wait)
-            wait *= 2
-            continue
-        response.raise_for_status()  # それ以外のエラーは例外にする（Ruby の Net::HTTP の value）
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(response.content)
-        return
-
-
-def load_elements(path: Path) -> list[dict[str, Any]]:
-    """保存した Overpass の JSON から、要素（node / way / relation）の一覧を読む。"""
-    return json.loads(path.read_text(encoding="utf-8"))["elements"]
 
 
 # ===========================================================================
@@ -224,31 +168,3 @@ def find_spots(elements: Iterable[dict[str, Any]]) -> list[PracticeSpot]:
         if largest >= CONVENIENCE_MIN_PARKING_M2:
             spots.append(_spot("convenience", store, largest))
     return spots
-
-
-# ===========================================================================
-# DB への保存
-# ===========================================================================
-
-
-def save_spots(session: Session, spots: list[PracticeSpot]) -> None:
-    """候補地を DB に入れ替える（前回の分は消す）。"""
-    session.execute(text("TRUNCATE practice_spots RESTART IDENTITY"))
-    if not spots:
-        return
-    rows = [
-        {
-            "kind": s.kind,
-            "osm_type": s.osm_type,
-            "osm_id": s.osm_id,
-            "name": s.name,
-            "area_m2": s.area_m2,
-            "geom": f"SRID={SRID};POINT({s.lon} {s.lat})",  # (経度 緯度) の順
-            "tags": s.tags,
-        }
-        for s in spots
-    ]
-    # 1件に7個の値があるので、数千件をまとめると1回の値の数の上限（65,535個）を超えうる。
-    # 5,000件（35,000個）ずつに分けて入れる
-    for start in range(0, len(rows), 5000):
-        session.execute(insert(Spot), rows[start : start + 5000])

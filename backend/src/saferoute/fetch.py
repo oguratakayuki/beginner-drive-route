@@ -1,22 +1,31 @@
-"""OpenStreetMap から対象エリアの境界と道路グラフを取得する。
+"""OpenStreetMap から対象エリアの境界・道路グラフ・練習シーンの候補地の元データを取得する。
 
 Overpass API への負荷と待ち時間を避けるため、一度取得したものはローカルに保存し、
 2回目以降はファイルから読み込む。
 
 県全域の道路グラフは、初回の取得に約46分かかる（Overpass API への12回の問い合わせと、
 混雑による待ち時間）。2回目以降は pickle から約2秒で読み込める。
+
+外部（Overpass API）との通信はこのファイルに集めてあり、自動テストの対象外にしている。
+取得したデータの判定（候補地の選び方など）は、通信のない別のモジュール（spots.py など）で行う。
 """
 
 # pickle は Python のオブジェクトをそのままバイト列に保存・復元する標準ライブラリ
 # （Ruby の Marshal.dump / Marshal.load に相当）。
 # 読み込むときにファイルの中のコードが実行されうるので、自分で作ったファイル以外は読み込まない。
+import json
+import logging
 import pickle
+import time
+from pathlib import Path
+from typing import Any
 
 # `import X as Y` は「X モジュールを Y という短い名前で使う」。
 # gpd / nx / ox はそれぞれのライブラリの公式ドキュメントでも使われる慣習的な略称。
 import geopandas as gpd
 import networkx as nx
 import osmnx as ox
+import requests
 
 from saferoute.area import TargetArea
 from saferoute.config import (
@@ -27,6 +36,9 @@ from saferoute.config import (
     NETWORK_TYPE,
     TARGET_PLACE,
 )
+
+# logging は Ruby の Logger に当たる。モジュールごとに名前付きのロガーを作るのが慣習。
+logger = logging.getLogger(__name__)
 
 # 後段のスコア計算で使う OSM タグ。
 # OSMnx はデフォルトでも主要タグを残すが、明示しておくと
@@ -124,3 +136,53 @@ def _save_pickle(graph: nx.MultiDiGraph) -> None:
     # "wb" はバイナリの書き込み。protocol=5 は Python 3.8 以降の、大きなデータに向いた形式。
     with open(GRAPH_PICKLE_FILE, "wb") as f:
         pickle.dump(graph, f, protocol=5)
+
+
+# ===========================================================================
+# 練習シーンの候補地（コンビニ・駐車場）の取得（spots.py が判定に使う）
+# ===========================================================================
+
+OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+
+# Overpass QL（OSM のデータを条件で取り出す問い合わせ言語）。
+#   area[...]->.pref     … 福岡県の行政界を「pref」という名前で覚える
+#   nwr[...](area.pref)  … 県の中の node / way / relation のうち、タグが一致するもの
+#   out center tags      … 形は中心点だけ、タグ付きで出す（コンビニは位置だけ分かればよい）
+#   out geom tags        … 形をまるごと出す（駐車場は面積と、コンビニとの距離を測るため）
+# 道路グラフ全体の取得（46分）と違い、タグを絞っているので1分ほどで返ってくる。
+OVERPASS_QUERY = """
+[out:json][timeout:300];
+area["name"="福岡県"]["admin_level"="4"]->.pref;
+nwr["shop"="convenience"](area.pref);
+out center tags;
+nwr["amenity"="parking"](area.pref);
+out geom tags;
+"""
+
+# Overpass は混雑すると 429 / 502 / 504 を返す。待ち時間を倍にしながら、この回数まで試す
+MAX_ATTEMPTS = 5
+FIRST_WAIT_SECONDS = 30
+
+
+def download_spot_elements(path: Path) -> None:
+    """Overpass API から福岡県のコンビニと駐車場を取得し、JSON のまま保存する。"""
+    wait = FIRST_WAIT_SECONDS
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        response = requests.post(OVERPASS_URL, data={"data": OVERPASS_QUERY}, timeout=400)
+        # 混雑による失敗なら、待ってからやり直す（指数バックオフ。待ち時間を毎回倍にする）
+        if response.status_code in (429, 502, 504) and attempt < MAX_ATTEMPTS:
+            logger.warning(
+                "Overpass が混雑しています（%s）。%d秒後に再試行", response.status_code, wait
+            )
+            time.sleep(wait)
+            wait *= 2
+            continue
+        response.raise_for_status()  # それ以外のエラーは例外にする（Ruby の Net::HTTP の value）
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(response.content)
+        return
+
+
+def load_spot_elements(path: Path) -> list[dict[str, Any]]:
+    """保存した Overpass の JSON から、要素（node / way / relation）の一覧を読む。"""
+    return json.loads(path.read_text(encoding="utf-8"))["elements"]

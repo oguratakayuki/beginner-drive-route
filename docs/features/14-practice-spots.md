@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`spots.py`](../../backend/src/saferoute/spots.py), [`scripts/fetch_spots.py`](../../backend/scripts/fetch_spots.py), [`0003_create_practice_spots.py`](../../backend/migrations/versions/0003_create_practice_spots.py) |
+| ファイル | [`spots.py`](../../backend/src/saferoute/spots.py)（候補地の判定）, [`fetch.py`](../../backend/src/saferoute/fetch.py)（Overpass API からの取得）, [`spot_store.py`](../../backend/src/saferoute/spot_store.py)（DB への保存）, [`scripts/fetch_spots.py`](../../backend/scripts/fetch_spots.py), [`0003_create_practice_spots.py`](../../backend/migrations/versions/0003_create_practice_spots.py) |
 | 入力 | Overpass API（OSM）の福岡県のコンビニと駐車場 |
 | 出力 | DB の `practice_spots`（候補地の位置・名前・駐車場の面積・OSM のタグ） |
 | 主なライブラリ | requests（Overpass API）, Shapely（`STRtree`・面積・距離）, pyproj（平面直角座標への変換） |
@@ -21,6 +21,12 @@ uv run python scripts/fetch_spots.py --refresh  # Overpass API から取り直�
 ```
 
 取得した JSON（6MB）は `backend/data/raw/osm/fukuoka_spots.json` に保存し、git には入れません。
+
+```
+fetch.download_spot_elements（通信）─▶ spots.find_spots（判定。通信も DB もない）─▶ spot_store.save_spots（DB）
+```
+
+判定を通信・DB から分けているので、候補の選び方は手で作った OSM の要素だけでテストできます（[Issue #3](https://github.com/oguratakayuki/beginner-drive-route/issues/3)）。
 
 ## 取得のしかた
 
@@ -105,7 +111,7 @@ nearby = tree.query(point.buffer(30), predicate="intersects")   # 店から 30m 
 
 ## テスト
 
-[`test_spots.py`](../../backend/tests/test_spots.py)（14件）：
+[`test_spots.py`](../../backend/tests/test_spots.py)（13件）、[`test_spot_store.py`](../../backend/tests/test_spot_store.py)（保存の1件）：
 
 | テスト | 担保すること |
 |---|---|
