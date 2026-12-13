@@ -18,7 +18,8 @@
 | **pyproj** | 3.8.0 | 直接 | 緯度経度を平面直角座標系（メートル）に変換し、駐車場の面積と距離を測る | 14 |
 | **FastAPI** | 0.168.0 | 直接 | Web API。型ヒントからリクエストの検証と API の説明ページ（`/docs`）を自動で作る | 9 |
 | **uvicorn** | 0.56.0 | 直接（起動コマンド） | FastAPI のアプリを動かすサーバー | 9 |
-| **Pydantic / Starlette** | — | 間接 | FastAPI が内部で使う（Pydantic：値の検証、Starlette：HTTP の処理） | 9 |
+| **Pydantic** | 2.14 | 間接（FastAPI に付いてくる） | API の応答の型（`web/schemas.py`）。FastAPI が応答をこの型で検証し、OpenAPI に載せる | 6, 9 |
+| **Starlette** | — | 間接 | FastAPI が内部で使う（HTTP の処理） | 9 |
 | **SQLAlchemy** | 2.1.10 | 直接 | DB への接続とテーブルの定義（モデル）、SQL の組み立て（Rails の ActiveRecord に相当） | 10 |
 | **GeoAlchemy2** | 0.21.0 | 直接 | PostGIS の図形の列（`Geometry`）と、shapely の図形との変換（`from_shape`） | 10 |
 | **Alembic** | 1.20.1 | 直接 | テーブルの作成・変更の履歴（マイグレーション。`rails db:migrate` に相当） | 10 |
@@ -48,7 +49,7 @@
 | ツール | 用途 |
 |---|---|
 | **uv** | Python のバージョン管理・仮想環境・依存関係の管理（`uv sync`, `uv run`） |
-| **pytest** | テスト（263件。`db` の印が付いた10件は Docker の DB が必要） |
+| **pytest** | テスト（266件。`db` の印が付いた10件は Docker の DB が必要） |
 | **Docker Compose** | DB（PostgreSQL 17 + PostGIS 3.5、`imresamu/postgis`）と backend の起動 |
 | **httpx2** | FastAPI の `TestClient` が内部で使う HTTP クライアント（テストのときだけ） |
 | **ruff** | lint とフォーマット |
@@ -74,9 +75,10 @@
 
 | パッケージ | 用途 |
 |---|---|
-| `@types/geojson` | GeoJSON の型（`Feature`, `LineString`, `Point` など）。`types.ts` で使う |
+| `@types/geojson` | GeoJSON の型（`Position`）。`geo.ts` で使う |
 | `@types/leaflet` | Leaflet の型（`LatLngTuple` など） |
 | `@types/react`, `@types/react-dom`, `@types/node` | React・Node.js の型 |
+| `openapi-typescript`（7.13） | OpenAPI（`openapi.json`）から TypeScript の型（`src/api/schema.ts`）を作る（`npm run gen:api`）。TypeScript 5 を必要とするので、`package.json` には入れず、`npx` で TypeScript 5.9 と一緒にその場で実行する（このリポジトリは TypeScript 7） |
 
 ### 開発ツール
 

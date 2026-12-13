@@ -204,10 +204,10 @@ backend：plan_to_geojson() → {"route": …, "baseline": …, "cautions": …}
      ▼
 frontend：fetch → response.json()
      ▼
-RouteData = { route: RouteCollection, baseline: RouteCollection, cautions: CautionCollection }
+RouteData = { route: RouteCollection, baseline: RouteCollection, cautions: CautionCollection, waypoints: WaypointCollection }
 ```
 
-JSON の中身は同じまま、TypeScript の**型**が付きます（`types.ts`）。
+JSON の中身は同じまま、TypeScript の**型**が付きます（`types.ts`）。型は backend の `web/schemas.py` から OpenAPI を通じて自動で作ります（[データ読み込み](features/06-data-loading.md#型定義typests)）。次は、作られる型を読みやすく書いたものです。
 ```ts
 type RouteSegmentProps = {
   layer: 'route.segment'

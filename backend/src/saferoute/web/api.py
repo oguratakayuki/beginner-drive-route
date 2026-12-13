@@ -28,7 +28,7 @@ from contextlib import asynccontextmanager
 from functools import cache
 
 # Annotated[型, 追加情報] は、型ヒントに FastAPI 向けの情報（Query の検証など）を添える書き方。
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -47,6 +47,7 @@ from saferoute.core.waypoints import CandidateFinder, CandidateSourceError
 from saferoute.infra.db import make_engine
 from saferoute.infra.spot_store import DbCandidateFinder
 from saferoute.web.export import GeoJSON, plan_to_geojson
+from saferoute.web.schemas import AreaOutline, ErrorResponse, RouteResponse
 
 
 # lifespan：サーバーの起動時と終了時に1回だけ実行する処理。
@@ -107,7 +108,23 @@ def get_candidate_finder(
         yield DbCandidateFinder(session, network.index)
 
 
-@app.get("/api/route")
+# エラーの応答の形を OpenAPI に載せる（422 は FastAPI が自動で載せる）
+ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    400: {"model": ErrorResponse, "description": "入力が原因でルートを作れない（理由は日本語）"},
+    500: {"model": ErrorResponse, "description": "想定外のエラー"},
+}
+
+
+# response_model：応答の型。返した辞書をこの型で検証してから返し、OpenAPI にも載せる。
+# responses：正常以外の応答の型（OpenAPI に載せるだけ）。
+@app.get(
+    "/api/route",
+    response_model=RouteResponse,
+    responses={
+        **ERROR_RESPONSES,  # ** は辞書の展開（Ruby の **hash）
+        503: {"model": ErrorResponse, "description": "練習シーンの候補地を DB から読めない"},
+    },
+)
 def get_route(
     # 型ヒントの中に検証のルールを書く。
     # alias="from"：URL では ?from=... だが、from は Python の予約語なので引数名は origin にする。
@@ -123,7 +140,7 @@ def get_route(
         str, Query(description="練習シーン（カンマ区切り）: convenience, turnaround")
     ] = "",
 ) -> dict[str, GeoJSON]:
-    """ルート・比較用の最短経路・要注意ポイントを、GeoJSON 3つにまとめて返す。
+    """ルート・比較用の最短経路・要注意ポイント・経由地を、GeoJSON 4つにまとめて返す。
 
     `def`（async なし）で書いているので、FastAPI は別スレッドで実行する。
     経路探索は CPU を使う同期処理なので、この方がサーバー全体を止めずに済む。
@@ -154,7 +171,7 @@ def get_route(
     return plan_to_geojson(network.graph, plan)
 
 
-@app.get("/api/area")
+@app.get("/api/area", response_model=AreaOutline, responses=ERROR_RESPONSES)
 def get_area(network: Annotated[RoadNetwork, Depends(get_network)]) -> GeoJSON:
     """対象エリアの境界線（簡略化した GeoJSON の Feature）を返す。
 

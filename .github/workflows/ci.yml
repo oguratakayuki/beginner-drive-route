@@ -68,3 +68,31 @@ jobs:
         run: npm run lint
       - name: 型チェックとビルド
         run: npm run build
+
+  # backend の応答の型（web/schemas.py）→ OpenAPI（frontend/openapi.json）→ frontend の型
+  # （frontend/src/api/schema.ts）が、作り直し忘れなく最新になっているかを確かめる。
+  # 作り直した結果がコミットされたファイルと違えば失敗にする。
+  api-types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: OpenAPI を書き出す
+        working-directory: backend
+        run: |
+          uv sync --locked
+          uv run python scripts/export_openapi.py
+      - name: frontend の型を作る
+        working-directory: frontend
+        run: npm run gen:api
+      - name: コミットされたファイルと同じか
+        run: |
+          git diff --exit-code -- frontend/openapi.json frontend/src/api/schema.ts || {
+            echo "::error::API の型が古いままです。backend で uv run python scripts/export_openapi.py、frontend で npm run gen:api を実行してコミットしてください"
+            exit 1
+          }

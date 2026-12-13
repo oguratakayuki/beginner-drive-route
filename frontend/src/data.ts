@@ -2,17 +2,13 @@
  * backend の API（GET /api/route, GET /api/area）からルートと対象エリアを取得する。
  * 開発中は Vite の proxy で /api を backend（localhost:8000）へ転送している（vite.config.ts）。
  */
-import type { Feature, MultiPolygon, Polygon } from 'geojson'
 import { useEffect, useState } from 'react'
 import type { LatLng } from './geo'
-import type { CautionCollection, RouteCollection, SceneKind, WaypointCollection } from './types'
+import type { AreaOutline, RouteData, SceneKind } from './types'
 
-export type RouteData = {
-  route: RouteCollection // リスクを考慮したルート
-  baseline: RouteCollection // 比較用の最短経路（α=0）
-  cautions: CautionCollection // 要注意ポイント
-  waypoints: WaypointCollection // 練習シーンで立ち寄る場所（シーンを選ばなければ空）
-}
+// 型は backend の OpenAPI から作ったもの（types.ts）。ほかのファイルからは、今までどおり
+// data.ts から読めるように、名前を出し直しておく（export type { ... }）
+export type { AreaOutline, RouteData }
 
 export type RouteRequest = {
   origin: LatLng
@@ -69,10 +65,6 @@ export async function fetchRoute(request: RouteRequest, signal?: AbortSignal): P
 
 const CONNECTION_ERROR = 'サーバーに接続できませんでした。時間をおいてやり直してください'
 
-/** 取得し終えた結果。どのリクエストに対する結果かを key で覚えておく */
-/** 対象エリア（福岡県）の境界線。backend が県境を簡略化して返す */
-export type AreaOutline = Feature<Polygon | MultiPolygon>
-
 /**
  * 対象エリアの境界線を1回だけ取得するフック（取得できるまでは null）。
  * 取得に失敗しても枠が出ないだけで、ルートの取得や表示には影響しないので、エラーは表示しない
@@ -91,6 +83,7 @@ export function useArea(): AreaOutline | null {
   return area
 }
 
+/** 取得し終えた結果。どのリクエストに対する結果かを key で覚えておく */
 type Result = { key: string; data: RouteData | null; error: string | null }
 
 /** 地点や α が変わるたびにルートを取り直すフック */

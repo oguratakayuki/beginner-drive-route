@@ -39,22 +39,34 @@ server: {
 
 ### 型定義（types.ts）
 
-```ts
-export type RouteCollection = FeatureCollection<LineString, RouteSegmentProps> & {
-  metadata: RouteSummary
-}
+API の応答の型は、手で書かずに **backend から自動で作ります**（[Issue #19](https://github.com/oguratakayuki/beginner-drive-route/issues/19)）。
 
-export type CautionKind =
-  | 'sharp_turn'
-  | 'right_turn_major'
-  | 'merge_to_major'
-  | 'complex_junction'
-  | 'accident_hotspot'
+```
+backend/src/saferoute/web/schemas.py   … 応答の型（Pydantic のモデル）。ここだけを手で書く
+   │  cd backend && uv run python scripts/export_openapi.py
+   ▼
+frontend/openapi.json                  … API の仕様（OpenAPI 3.1）
+   │  cd frontend && npm run gen:api（openapi-typescript）
+   ▼
+frontend/src/api/schema.ts             … TypeScript の型（自動生成。手で直さない）
+   │
+   ▼
+frontend/src/types.ts                  … 画面のコードで使う名前を付けるだけ
 ```
 
-- GeoJSON の基本の型（`FeatureCollection`, `LineString` など）は `@types/geojson` を使い、`properties` の中身だけを自分で定義しています。
-- `CautionKind` のように**取りうる文字列を限定した型**（リテラル型）にすると、つづりの間違いを型チェックで見つけられます。
-- API が返す GeoJSON の形はステップ2のファイルと同じなので、型はそのまま使えています。
+```ts
+type Schemas = components['schemas']
+export type RouteData = Schemas['RouteResponse']
+export type WaypointProps = Schemas['WaypointProps']
+/** 要注意ポイントの種別（配列の要素の型を [number] で取り出す） */
+export type CautionKind = Schemas['CautionProps']['kinds'][number]
+```
+
+- backend で項目名を変えて型を作り直すと、その項目を使っている画面のコードが**型チェック（`npm run build`）で失敗**します。
+  実際に `area_m2` を `area` に変えて試し、`RouteMap.tsx` と `risk.ts` がエラーになることを確かめました。
+- `CautionKind` のように**取りうる文字列を限定した型**（リテラル型）は、backend の `Literal[...]` から作られます。つづりの間違いを型チェックで見つけられます。
+- 作り直し忘れ（`schemas.py` だけ直してコミット）は、CI の `api-types` ジョブが見つけます。
+- backend は応答を返す前にこの型で検証するので、型と違う値（項目の抜け・知らない種別）を返すことはありません（返そうとすると 500 になり、テストで気づけます）。
 
 ### 取得（data.ts の fetchRoute）
 

@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`api.py`](../../backend/src/saferoute/web/api.py), [`export.py`](../../backend/src/saferoute/web/export.py)（`plan_to_geojson`）, [`service.py`](../../backend/src/saferoute/app/service.py), [`routing.py`](../../backend/src/saferoute/core/routing.py)（`NodeIndex`） |
+| ファイル | [`api.py`](../../backend/src/saferoute/web/api.py), [`export.py`](../../backend/src/saferoute/web/export.py)（`plan_to_geojson`）, [`schemas.py`](../../backend/src/saferoute/web/schemas.py)（応答の型）, [`service.py`](../../backend/src/saferoute/app/service.py), [`routing.py`](../../backend/src/saferoute/core/routing.py)（`NodeIndex`） |
 | 入力 | `GET /api/route?from=緯度,経度&to=緯度,経度&alpha=2`（練習シーンは `&scenes=convenience,turnaround`。[機能15](15-waypoints.md)）、`GET /api/area` |
 | 出力 | `{"route": GeoJSON, "baseline": GeoJSON, "cautions": GeoJSON}`（形は機能5のファイルと同じ）、県境の GeoJSON |
 | 主なライブラリ | FastAPI, uvicorn |
@@ -21,6 +21,7 @@ uv run uvicorn saferoute.web.api:app --reload --port 8000
 
 - `saferoute.web.api:app` は「`saferoute/api.py` の中の `app` という変数」の意味です。
 - `http://localhost:8000/docs` を開くと、FastAPI が型ヒントから自動で作った API の説明ページが表示され、ブラウザからそのまま試せます。
+- 応答の形は `schemas.py` の Pydantic のモデルで決めています（`@app.get(..., response_model=RouteResponse)`）。FastAPI は、`export.py` が組み立てた辞書をこの型で検証してから返し、エラー（400・503・500）の形と一緒に OpenAPI に載せます。frontend の型はこの OpenAPI から自動で作ります（[データ読み込み](06-data-loading.md#型定義typests)）。
 
 ## 処理の流れ
 

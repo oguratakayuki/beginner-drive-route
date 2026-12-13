@@ -43,6 +43,7 @@ push と PR のたびに [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 
 |---|---|
 | backend | `ruff check`・`ruff format --check`・`pytest`（PostGIS のサービスコンテナを立て、DB のテストも skip せずに実行） |
 | frontend | `npm run lint`（oxlint）・`npm run build`（型チェックとビルド） |
+| api-types | backend の応答の型から OpenAPI と frontend の型を作り直し、コミットされたものと違えば失敗（作り直し忘れを防ぐ） |
 
 CI では環境変数 `REQUIRE_TEST_DB=1` を付けるので、DB に接続できないときは skip ではなく失敗になります。
 

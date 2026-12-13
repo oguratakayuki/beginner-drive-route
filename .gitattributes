@@ -1,0 +1,3 @@
+# 自動で作るファイル（GitHub の差分表示で折りたたむ）
+frontend/src/api/schema.ts linguist-generated=true
+frontend/openapi.json linguist-generated=true

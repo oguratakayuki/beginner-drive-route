@@ -1,0 +1,815 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "初心者ドライバー向け練習ルート API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/route": {
+      "get": {
+        "summary": "Get Route",
+        "description": "ルート・比較用の最短経路・要注意ポイント・経由地を、GeoJSON 4つにまとめて返す。\n\n`def`（async なし）で書いているので、FastAPI は別スレッドで実行する。\n経路探索は CPU を使う同期処理なので、この方がサーバー全体を止めずに済む。\nグラフは読むだけで書き換えないので、複数のリクエストから同時に使っても安全。",
+        "operationId": "get_route_api_route_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "出発地 '緯度,経度'",
+              "title": "From"
+            },
+            "description": "出発地 '緯度,経度'"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "到着地 '緯度,経度'",
+              "title": "To"
+            },
+            "description": "到着地 '緯度,経度'"
+          },
+          {
+            "name": "alpha",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 10.0,
+              "minimum": 0,
+              "description": "リスク回避度 α",
+              "default": 2.0,
+              "title": "Alpha"
+            },
+            "description": "リスク回避度 α"
+          },
+          {
+            "name": "scenes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "練習シーン（カンマ区切り）: convenience, turnaround",
+              "default": "",
+              "title": "Scenes"
+            },
+            "description": "練習シーン（カンマ区切り）: convenience, turnaround"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "入力が原因でルートを作れない（理由は日本語）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "想定外のエラー",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "練習シーンの候補地を DB から読めない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/area": {
+      "get": {
+        "summary": "Get Area",
+        "description": "対象エリアの境界線（簡略化した GeoJSON の Feature）を返す。\n\nステップ3a までは frontend にも範囲の数値を書いていたが、県の境界は複雑な形なので、\nbackend の値を1か所の正として、画面はここから読む。",
+        "operationId": "get_area_api_area_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AreaOutline"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "入力が原因でルートを作れない（理由は日本語）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "想定外のエラー",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AreaOutline": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "Feature",
+            "title": "Type"
+          },
+          "properties": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Properties"
+          },
+          "geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Polygon"
+              },
+              {
+                "$ref": "#/components/schemas/MultiPolygon"
+              }
+            ],
+            "title": "Geometry"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "properties",
+          "geometry"
+        ],
+        "title": "AreaOutline",
+        "description": "GET /api/area の応答。対象エリア（福岡県）の境界線。"
+      },
+      "Caution": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "Feature",
+            "title": "Type"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/CautionProps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "geometry",
+          "properties"
+        ],
+        "title": "Caution"
+      },
+      "CautionCollection": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "FeatureCollection",
+            "title": "Type"
+          },
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/Caution"
+            },
+            "type": "array",
+            "title": "Features"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "features"
+        ],
+        "title": "CautionCollection"
+      },
+      "CautionProps": {
+        "properties": {
+          "layer": {
+            "type": "string",
+            "const": "caution.turn",
+            "title": "Layer"
+          },
+          "kinds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "sharp_turn",
+                "right_turn_major",
+                "merge_to_major",
+                "complex_junction",
+                "accident_hotspot"
+              ]
+            },
+            "type": "array",
+            "title": "Kinds"
+          },
+          "messages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "turn_angle_deg": {
+            "type": "integer",
+            "title": "Turn Angle Deg"
+          },
+          "accident_count": {
+            "type": "integer",
+            "title": "Accident Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "layer",
+          "kinds",
+          "messages",
+          "turn_angle_deg",
+          "accident_count"
+        ],
+        "title": "CautionProps"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorResponse",
+        "description": "エラーの応答（400・503・500）。画面は detail をそのまま表示する。"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LineString": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "LineString",
+            "title": "Type"
+          },
+          "coordinates": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Coordinates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "LineString"
+      },
+      "MultiPolygon": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "MultiPolygon",
+            "title": "Type"
+          },
+          "coordinates": {
+            "items": {
+              "items": {
+                "items": {
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array",
+                  "maxItems": 2,
+                  "minItems": 2
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Coordinates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "MultiPolygon"
+      },
+      "Point": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "Point",
+            "title": "Type"
+          },
+          "coordinates": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Coordinates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "Point"
+      },
+      "Polygon": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "Polygon",
+            "title": "Type"
+          },
+          "coordinates": {
+            "items": {
+              "items": {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Coordinates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "Polygon"
+      },
+      "RouteCollection": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "FeatureCollection",
+            "title": "Type"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/RouteSummary"
+          },
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/RouteSegment"
+            },
+            "type": "array",
+            "title": "Features"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "metadata",
+          "features"
+        ],
+        "title": "RouteCollection"
+      },
+      "RouteResponse": {
+        "properties": {
+          "route": {
+            "$ref": "#/components/schemas/RouteCollection"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/RouteCollection"
+          },
+          "cautions": {
+            "$ref": "#/components/schemas/CautionCollection"
+          },
+          "waypoints": {
+            "$ref": "#/components/schemas/WaypointCollection"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route",
+          "baseline",
+          "cautions",
+          "waypoints"
+        ],
+        "title": "RouteResponse",
+        "description": "GET /api/route の応答。"
+      },
+      "RouteSegment": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "Feature",
+            "title": "Type"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/LineString"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/RouteSegmentProps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "geometry",
+          "properties"
+        ],
+        "title": "RouteSegment"
+      },
+      "RouteSegmentProps": {
+        "properties": {
+          "layer": {
+            "type": "string",
+            "const": "route.segment",
+            "title": "Layer"
+          },
+          "risk": {
+            "type": "number",
+            "title": "Risk"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "highway": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highway"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "length_m": {
+            "type": "number",
+            "title": "Length M"
+          }
+        },
+        "type": "object",
+        "required": [
+          "layer",
+          "risk",
+          "reasons",
+          "highway",
+          "name",
+          "length_m"
+        ],
+        "title": "RouteSegmentProps",
+        "description": "ルートの1区間（道路区間）の属性。"
+      },
+      "RouteSummary": {
+        "properties": {
+          "alpha": {
+            "type": "number",
+            "title": "Alpha"
+          },
+          "length_m": {
+            "type": "number",
+            "title": "Length M"
+          },
+          "mean_risk": {
+            "type": "number",
+            "title": "Mean Risk"
+          },
+          "high_risk_length_m": {
+            "type": "number",
+            "title": "High Risk Length M"
+          },
+          "accident_count": {
+            "type": "integer",
+            "title": "Accident Count"
+          },
+          "accident_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accident Period"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillCount"
+            },
+            "type": "array",
+            "title": "Skills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alpha",
+          "length_m",
+          "mean_risk",
+          "high_risk_length_m",
+          "accident_count",
+          "accident_period",
+          "skills"
+        ],
+        "title": "RouteSummary",
+        "description": "ルート全体の集計値（FeatureCollection の metadata）。"
+      },
+      "SkillCount": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "count"
+        ],
+        "title": "SkillCount",
+        "description": "練習できる動作1種類と回数（core/practice.py の SKILLS）。"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "Waypoint": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "Feature",
+            "title": "Type"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/WaypointProps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "geometry",
+          "properties"
+        ],
+        "title": "Waypoint"
+      },
+      "WaypointCollection": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "FeatureCollection",
+            "title": "Type"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/WaypointMetadata"
+          },
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/Waypoint"
+            },
+            "type": "array",
+            "title": "Features"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "metadata",
+          "features"
+        ],
+        "title": "WaypointCollection"
+      },
+      "WaypointMetadata": {
+        "properties": {
+          "unavailable": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "convenience",
+                "turnaround"
+              ]
+            },
+            "type": "array",
+            "title": "Unavailable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unavailable"
+        ],
+        "title": "WaypointMetadata"
+      },
+      "WaypointProps": {
+        "properties": {
+          "layer": {
+            "type": "string",
+            "const": "waypoint",
+            "title": "Layer"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order"
+          },
+          "scene": {
+            "type": "string",
+            "enum": [
+              "convenience",
+              "turnaround"
+            ],
+            "title": "Scene"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2"
+          }
+        },
+        "type": "object",
+        "required": [
+          "layer",
+          "order",
+          "scene",
+          "name",
+          "area_m2"
+        ],
+        "title": "WaypointProps",
+        "description": "経由地（練習シーンで立ち寄る場所）の属性。"
+      }
+    }
+  }
+}
