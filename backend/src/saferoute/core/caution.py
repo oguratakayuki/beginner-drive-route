@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 import networkx as nx
 
-from saferoute.roads import (
+from saferoute.core.roads import (
     NodeAttr,
     Road,
     approach_bearing,
@@ -27,7 +27,7 @@ from saferoute.roads import (
     road_size,
     turn_angle,
 )
-from saferoute.routing import Route
+from saferoute.core.routing import Route
 
 # --- しきい値（仮説値） ---
 TURN_MIN_DEG = 45  # これ未満の方向変化は「道なり」とみなし、曲がったと扱わない

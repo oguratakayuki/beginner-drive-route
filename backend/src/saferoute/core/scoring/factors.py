@@ -19,7 +19,7 @@ from dataclasses import dataclass
 # 何が来るか分からないので Any にしている。
 from typing import Any
 
-from saferoute.roads import (
+from saferoute.core.roads import (
     ROAD_CLASS_LABEL,
     EdgeAttr,
     as_list,

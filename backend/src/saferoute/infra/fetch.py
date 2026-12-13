@@ -27,7 +27,6 @@ import networkx as nx
 import osmnx as ox
 import requests
 
-from saferoute.area import TargetArea
 from saferoute.config import (
     AREA_FILE,
     CACHE_DIR,
@@ -36,6 +35,7 @@ from saferoute.config import (
     NETWORK_TYPE,
     TARGET_PLACE,
 )
+from saferoute.core.area import TargetArea
 
 # logging は Ruby の Logger に当たる。モジュールごとに名前付きのロガーを作るのが慣習。
 logger = logging.getLogger(__name__)

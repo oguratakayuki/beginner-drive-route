@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`road_store.py`](../../backend/src/saferoute/road_store.py), [`scripts/assign_accidents.py`](../../backend/scripts/assign_accidents.py), [`0002_create_roads_and_assignments.py`](../../backend/migrations/versions/0002_create_roads_and_assignments.py) |
+| ファイル | [`road_store.py`](../../backend/src/saferoute/infra/road_store.py), [`scripts/assign_accidents.py`](../../backend/scripts/assign_accidents.py), [`0002_create_roads_and_assignments.py`](../../backend/migrations/versions/0002_create_roads_and_assignments.py) |
 | 入力 | 道路グラフ（機能1）、DB の `accidents`（機能11） |
 | 出力 | DB の `road_nodes`・`road_edges`（道路の写し）と `accident_assignments`（事故1件 → 交差点か道路区間） |
 | 主なライブラリ | PostGIS（最近傍検索 `<->`、`ST_Distance`）、SQLAlchemy |

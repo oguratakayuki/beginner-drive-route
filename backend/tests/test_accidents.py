@@ -1,4 +1,4 @@
-"""accidents（警察庁の事故データの読み取りと保存）のテスト。
+"""accidents（警察庁の事故データの読み取り）と、その CSV の読み込み・DB への保存のテスト。
 
 [このファイルが担保すること]
 - 度分秒をつなげた文字列（緯度9桁・経度10桁）を、正しく10進数の度にできること
@@ -14,17 +14,16 @@ from datetime import datetime
 import pytest
 from sqlalchemy import func, select
 
-from saferoute.accidents import (
+from saferoute.core.accidents import (
     COL_LAT,
     COL_LON,
     JST,
     AccidentParseError,
     dms_to_degrees,
     parse_row,
-    read_rows,
-    upsert_accidents,
 )
-from saferoute.db import Accident
+from saferoute.infra.accident_store import read_rows, upsert_accidents
+from saferoute.infra.db import Accident
 
 # ===========================================================================
 # dms_to_degrees（度分秒 → 10進数）

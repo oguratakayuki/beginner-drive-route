@@ -15,9 +15,9 @@ import time
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from saferoute.db import Accident, RoadEdge, make_engine
-from saferoute.fetch import load_graph
-from saferoute.road_store import assign_accidents, load_roads
+from saferoute.infra.db import Accident, RoadEdge, make_engine
+from saferoute.infra.fetch import load_graph
+from saferoute.infra.road_store import assign_accidents, load_roads
 
 # 割り当て先・道路形状ごとの距離の分布（パーセンタイル）。しきい値が妥当かを見るために表示する。
 #   percentile_cont(0.9) … 小さい方から 90% の位置の値（9割の事故はこの距離以内）

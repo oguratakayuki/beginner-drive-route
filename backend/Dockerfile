@@ -21,4 +21,4 @@ RUN uv sync --frozen
 
 EXPOSE 8000
 # --reload-dir src：コードの変更だけを監視する（data/ の大きなファイルは監視しない）
-CMD ["uv", "run", "--no-sync", "uvicorn", "saferoute.api:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "src"]
+CMD ["uv", "run", "--no-sync", "uvicorn", "saferoute.web.api:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "src"]

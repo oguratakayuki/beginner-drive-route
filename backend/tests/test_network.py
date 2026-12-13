@@ -15,8 +15,8 @@ import dataclasses
 
 import pytest
 
-from saferoute import network as network_module
-from saferoute.network import RoadNetwork, load_network, prepare_graph
+from saferoute.app import network as network_module
+from saferoute.app.network import RoadNetwork, load_network, prepare_graph
 
 from conftest import CENTER, TEST_AREA
 

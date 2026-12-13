@@ -6,8 +6,8 @@
 実行: uv run python scripts/compare_alpha.py
 """
 
-from saferoute.network import load_network
-from saferoute.routing import find_route, nearest_node
+from saferoute.app.network import load_network
+from saferoute.core.routing import find_route, nearest_node
 
 # 比較用の出発地・目的地（名前, 緯度, 経度）のタプル。駅周辺のおおよその位置。
 ORIGIN = ("六本松駅付近", 33.5806, 130.3776)

@@ -16,8 +16,8 @@ TestClient を `with` なしで使うと lifespan（起動時の処理）が動�
 import pytest
 from fastapi.testclient import TestClient
 
-from saferoute.api import app, get_candidate_finder, get_network
-from saferoute.waypoints import Candidate
+from saferoute.core.waypoints import Candidate
+from saferoute.web.api import app, get_candidate_finder, get_network
 
 from conftest import EAST, SOUTH
 

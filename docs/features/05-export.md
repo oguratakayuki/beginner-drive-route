@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`export.py`](../../backend/src/saferoute/export.py), [`scripts/run_route.py`](../../backend/scripts/run_route.py) |
+| ファイル | [`export.py`](../../backend/src/saferoute/web/export.py), [`scripts/run_route.py`](../../backend/scripts/run_route.py) |
 | 入力 | グラフ、`Route`（このルート・最短経路）、`Caution` のリスト |
 | 出力 | `backend/data/output/` の GeoJSON ファイル4つ |
 | 主なライブラリ | `json`（標準ライブラリ）。変換は自作 |

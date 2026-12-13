@@ -1,9 +1,9 @@
 """ルートを返す Web API（FastAPI）。
 
 起動（backend ディレクトリで）:
-  uv run uvicorn saferoute.api:app --reload --port 8000
+  uv run uvicorn saferoute.web.api:app --reload --port 8000
 
-  saferoute.api:app は「saferoute/api.py の中の app という変数」の意味。
+  saferoute.web.api:app は「saferoute/api.py の中の app という変数」の意味。
   --reload はファイルを保存するたびに自動で再起動する（開発用）。
 
 エンドポイント:
@@ -34,19 +34,18 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from saferoute.db import make_engine
-from saferoute.export import GeoJSON
-from saferoute.network import RoadNetwork, load_network
-from saferoute.routing import DEFAULT_ALPHA
-from saferoute.service import (
+from saferoute.app.network import RoadNetwork, load_network
+from saferoute.app.service import (
     MAX_ALPHA,
     RouteRequestError,
     parse_latlon,
     plan_route,
-    plan_to_geojson,
 )
-from saferoute.spot_store import DbCandidateFinder
-from saferoute.waypoints import CandidateFinder
+from saferoute.core.routing import DEFAULT_ALPHA
+from saferoute.core.waypoints import CandidateFinder
+from saferoute.infra.db import make_engine
+from saferoute.infra.spot_store import DbCandidateFinder
+from saferoute.web.export import GeoJSON, plan_to_geojson
 
 
 # lifespan：サーバーの起動時と終了時に1回だけ実行する処理。

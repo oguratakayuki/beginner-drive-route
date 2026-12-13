@@ -53,6 +53,7 @@
 - [ステップ1：道路データ取得・リスクスコア・ルート探索](design/step1.md)
 - [ステップ2：React + TypeScript による地図表示](design/step2.md)
 - [ステップ3（3a・県全域化 実装済み、3b 実装中）：地点の選択・交通事故データ・練習シーン](design/step3.md)
+- [ADR-001：backend のパッケージを core / infra / app / web の4層に分ける](design/adr-001-package-layout.md)
 
 ## 表記のルール
 

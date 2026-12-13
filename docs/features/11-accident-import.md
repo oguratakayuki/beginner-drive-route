@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`accidents.py`](../../backend/src/saferoute/accidents.py), [`scripts/import_accidents.py`](../../backend/scripts/import_accidents.py) |
+| ファイル | [`accidents.py`](../../backend/src/saferoute/core/accidents.py)（1行の解釈）, [`accident_store.py`](../../backend/src/saferoute/infra/accident_store.py)（CSV の読み込み・DB への保存）, [`scripts/import_accidents.py`](../../backend/scripts/import_accidents.py) |
 | 入力 | 警察庁「交通事故統計情報のオープンデータ」の本票 CSV（2019〜2025年、1年約60MB） |
 | 出力 | DB の `accidents` テーブル（福岡県の 144,368件） |
 | 主なライブラリ | 標準の `csv`・`urllib`、SQLAlchemy（PostgreSQL の upsert） |

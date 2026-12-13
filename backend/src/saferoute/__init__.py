@@ -4,15 +4,16 @@
 - `__init__.py` を置いたディレクトリは「パッケージ」になり、`import saferoute` で読み込める。
   このファイルは、パッケージを import したときに最初に実行される（Ruby で lib/saferoute.rb が
   lib/saferoute/ 配下をまとめて require する役割に近い）。
-- 中のモジュールは `from saferoute.routing import find_route` のように
-  「パッケージ.モジュール」で使う。
+- 中のモジュールは `from saferoute.core.routing import find_route` のように
+  「パッケージ.サブパッケージ.モジュール」で使う。
 
-モジュール構成（処理の順）:
-  config.py   … 対象エリア・保存先などの前提条件
-  fetch.py    … OSM から道路グラフを取得（キャッシュ付き）
-  scoring/    … 道路区間ごとのリスクスコア
-  routing.py  … リスクを考慮した経路探索
-  caution.py  … ルート上の要注意ポイント
-  geo.py      … 道路区間の座標取得（共通処理）
-  export.py   … GeoJSON 出力
+構成（4つの層。理由は docs/design/adr-001-package-layout.md）:
+  core/   … 純粋な計算（道路の属性・スコア・経路探索・要注意ポイント・経由地・練習できる動作）
+  infra/  … 外部とのやりとり（DB・OSM・事故の CSV）
+  app/    … 処理の流れ（道路グラフ一式の組み立て、ルート一式の作成）
+  web/    … API と GeoJSON への変換
+  config.py … 対象エリア・保存先などの前提条件（どの層からも使う）
+
+依存の向き：web → app → core ← infra（矢印の先を import してよい）。
+tests/test_architecture.py が、この向きが守られているかを確かめる。
 """

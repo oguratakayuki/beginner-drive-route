@@ -20,7 +20,7 @@ from typing import Any
 import networkx as nx
 import osmnx as ox
 
-from saferoute.geo import edge_coords
+from saferoute.core.geo import edge_coords
 
 # ---------------------------------------------------------------------------
 # 1. グラフの属性名

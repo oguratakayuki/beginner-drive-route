@@ -12,7 +12,7 @@
 import networkx as nx
 import pytest
 
-from saferoute.scoring import score_edge, score_graph
+from saferoute.core.scoring import score_edge, score_graph
 
 
 def test_score_edge_sums_weighted_factors():

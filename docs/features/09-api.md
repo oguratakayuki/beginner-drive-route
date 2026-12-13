@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`api.py`](../../backend/src/saferoute/api.py), [`service.py`](../../backend/src/saferoute/service.py), [`routing.py`](../../backend/src/saferoute/routing.py)（`NodeIndex`） |
+| ファイル | [`api.py`](../../backend/src/saferoute/web/api.py), [`export.py`](../../backend/src/saferoute/web/export.py)（`plan_to_geojson`）, [`service.py`](../../backend/src/saferoute/app/service.py), [`routing.py`](../../backend/src/saferoute/core/routing.py)（`NodeIndex`） |
 | 入力 | `GET /api/route?from=緯度,経度&to=緯度,経度&alpha=2`（練習シーンは `&scenes=convenience,turnaround`。[機能15](15-waypoints.md)）、`GET /api/area` |
 | 出力 | `{"route": GeoJSON, "baseline": GeoJSON, "cautions": GeoJSON}`（形は機能5のファイルと同じ）、県境の GeoJSON |
 | 主なライブラリ | FastAPI, uvicorn |
@@ -16,10 +16,10 @@
 
 ```bash
 cd backend
-uv run uvicorn saferoute.api:app --reload --port 8000
+uv run uvicorn saferoute.web.api:app --reload --port 8000
 ```
 
-- `saferoute.api:app` は「`saferoute/api.py` の中の `app` という変数」の意味です。
+- `saferoute.web.api:app` は「`saferoute/api.py` の中の `app` という変数」の意味です。
 - `http://localhost:8000/docs` を開くと、FastAPI が型ヒントから自動で作った API の説明ページが表示され、ブラウザからそのまま試せます。
 
 ## 処理の流れ
@@ -101,7 +101,7 @@ def _nearest_nodes(network, origin, destination) -> tuple[int, int]:
 
 練習シーンの寄り方（全部には寄れないときに1つだけ寄る、など）は `waypoints.plan_stops` が決め、service は呼ぶだけです（[機能15](15-waypoints.md)）。
 
-計算はすべて `plan_route` で済ませ、`plan_to_geojson` は結果を GeoJSON の形に写すだけにしています（[Issue #4](https://github.com/oguratakayuki/beginner-drive-route/issues/4)）。
+計算はすべて `plan_route`（app 層の `service.py`）で済ませ、`plan_to_geojson`（web 層の `export.py`）は結果を GeoJSON の形に写すだけにしています（[Issue #4](https://github.com/oguratakayuki/beginner-drive-route/issues/4)、[ADR-001](../design/adr-001-package-layout.md)）。
 
 - **利用者の入力が原因のエラー**は、すべて `RouteRequestError`（日本語のメッセージ付き）にそろえます。API はこれを 400 に変換するだけです。
 - エリア外の地点を弾くのは、道路データがないために、最寄りの交差点がエリアの端の無関係な場所になってしまうからです。
@@ -124,7 +124,7 @@ class RoadNetwork:
 
 - `NodeIndex` は、全ノードの緯度・経度を NumPy の配列にしておくクラスです。配列を作るのに約0.3秒かかるので、リクエストごとではなく起動時に1回だけ作ります。探すのは1回約5ms です。
 - 3つをまとめて1つの引数にしたので、API・コマンド・テストのどれからも `plan_route(network, ...)` と同じ形で呼べます。
-- 組み立ては [`network.py`](../../backend/src/saferoute/network.py) の `load_network()` 1か所にまとめています（[Issue #10](https://github.com/oguratakayuki/beginner-drive-route/issues/10)）。
+- 組み立ては [`network.py`](../../backend/src/saferoute/app/network.py) の `load_network()` 1か所にまとめています（[Issue #10](https://github.com/oguratakayuki/beginner-drive-route/issues/10)）。
   「道路グラフ → 事故件数 → リスクスコア」の順番を間違えると、エラーにならずに事故がルートに反映されなくなるため、API とスクリプトが同じ関数を使うようにしました。
 
 ```python

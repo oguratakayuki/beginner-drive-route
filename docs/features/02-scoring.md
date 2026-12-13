@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`scoring/factors.py`](../../backend/src/saferoute/scoring/factors.py), [`scoring/score.py`](../../backend/src/saferoute/scoring/score.py), [`roads.py`](../../backend/src/saferoute/roads.py)（タグの読み取り・属性名） |
+| ファイル | [`scoring/factors.py`](../../backend/src/saferoute/core/scoring/factors.py), [`scoring/score.py`](../../backend/src/saferoute/core/scoring/score.py), [`roads.py`](../../backend/src/saferoute/core/roads.py)（タグの読み取り・属性名） |
 | 入力 | 道路グラフ（[1](01-fetch.md) の出力） |
 | 出力 | 同じグラフの全エッジに `risk`（0〜1）、`reasons`（理由文のリスト）、`junction_penalty_m`（行き先の交差点の負担）を追加 |
 | 主なライブラリ | NetworkX（エッジの走査のみ）。計算はすべて自作 |

@@ -13,7 +13,7 @@ OSM の要素は、Overpass API が返す JSON と同じ形の辞書を手で作
 
 import pytest
 
-from saferoute.spots import (
+from saferoute.core.spots import (
     PracticeSpot,
     element_center,
     find_spots,

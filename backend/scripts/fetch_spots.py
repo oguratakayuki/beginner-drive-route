@@ -11,11 +11,11 @@ from collections import Counter
 from sqlalchemy.orm import Session
 
 from saferoute.config import DATA_DIR
-from saferoute.db import make_engine
-from saferoute.fetch import download_spot_elements, load_graph, load_spot_elements
-from saferoute.routing import NodeIndex
-from saferoute.spot_store import save_spots
-from saferoute.spots import find_spots
+from saferoute.core.routing import NodeIndex
+from saferoute.core.spots import find_spots
+from saferoute.infra.db import make_engine
+from saferoute.infra.fetch import download_spot_elements, load_graph, load_spot_elements
+from saferoute.infra.spot_store import save_spots
 
 RAW_FILE = DATA_DIR / "raw" / "osm" / "fukuoka_spots.json"
 

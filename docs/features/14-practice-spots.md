@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`spots.py`](../../backend/src/saferoute/spots.py)（候補地の判定）, [`fetch.py`](../../backend/src/saferoute/fetch.py)（Overpass API からの取得）, [`spot_store.py`](../../backend/src/saferoute/spot_store.py)（DB への保存）, [`scripts/fetch_spots.py`](../../backend/scripts/fetch_spots.py), [`0003_create_practice_spots.py`](../../backend/migrations/versions/0003_create_practice_spots.py) |
+| ファイル | [`spots.py`](../../backend/src/saferoute/core/spots.py)（候補地の判定）, [`fetch.py`](../../backend/src/saferoute/infra/fetch.py)（Overpass API からの取得）, [`spot_store.py`](../../backend/src/saferoute/infra/spot_store.py)（DB への保存）, [`scripts/fetch_spots.py`](../../backend/scripts/fetch_spots.py), [`0003_create_practice_spots.py`](../../backend/migrations/versions/0003_create_practice_spots.py) |
 | 入力 | Overpass API（OSM）の福岡県のコンビニと駐車場 |
 | 出力 | DB の `practice_spots`（候補地の位置・名前・駐車場の面積・OSM のタグ） |
 | 主なライブラリ | requests（Overpass API）, Shapely（`STRtree`・面積・距離）, pyproj（平面直角座標への変換） |

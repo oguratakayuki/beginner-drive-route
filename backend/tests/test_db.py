@@ -22,7 +22,7 @@ from shapely.geometry import Point
 from sqlalchemy import func, inspect, select
 from sqlalchemy.exc import IntegrityError
 
-from saferoute.db import SRID, Accident
+from saferoute.infra.db import SRID, Accident
 
 # このファイルのテストすべてに「db」という印を付ける（pyproject.toml の markers に登録済み）。
 # `uv run pytest -m "not db"` で、DB を使うテストだけを除いて実行できる。

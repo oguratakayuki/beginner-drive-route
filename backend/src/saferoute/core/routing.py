@@ -21,7 +21,7 @@ import networkx as nx
 import numpy as np
 import osmnx as ox
 
-from saferoute.roads import EdgeAttr, NodeAttr
+from saferoute.core.roads import EdgeAttr, NodeAttr
 
 # α の既定値。六本松→天神の比較（scripts/compare_alpha.py）で、
 # 遠回り +13% で幹線道路の走行距離を 1,276m → 74m に減らせた値。

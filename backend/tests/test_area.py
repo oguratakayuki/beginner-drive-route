@@ -10,7 +10,7 @@
 import pytest
 from shapely.geometry import Polygon
 
-from saferoute.area import TargetArea
+from saferoute.core.area import TargetArea
 
 # 経度 130.0〜131.0、緯度 33.0〜34.0 の正方形
 SQUARE = TargetArea.from_bounds(west=130.0, south=33.0, east=131.0, north=34.0)

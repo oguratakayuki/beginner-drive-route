@@ -35,7 +35,7 @@ from typing import Protocol
 
 import networkx as nx
 
-from saferoute.routing import NodeIndex, Route, cost_function, route_from_nodes
+from saferoute.core.routing import NodeIndex, Route, cost_function, route_from_nodes
 
 # 練習シーンの種類と、画面に出す名前（spots.py の kind と同じ）
 SCENES = {

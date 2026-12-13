@@ -11,10 +11,10 @@
 import pytest
 from sqlalchemy import func, select
 
-from saferoute.db import Spot
-from saferoute.routing import NodeIndex
-from saferoute.spot_store import DbCandidateFinder, save_spots
-from saferoute.spots import PracticeSpot
+from saferoute.core.routing import NodeIndex
+from saferoute.core.spots import PracticeSpot
+from saferoute.infra.db import Spot
+from saferoute.infra.spot_store import DbCandidateFinder, save_spots
 
 from conftest import CENTER, EAST
 

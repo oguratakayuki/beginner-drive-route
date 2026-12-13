@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`accident_risk.py`](../../backend/src/saferoute/accident_risk.py)（平滑化の計算）, [`accident_store.py`](../../backend/src/saferoute/accident_store.py)（DB からの読み込み）, [`scoring/factors.py`](../../backend/src/saferoute/scoring/factors.py)（`AccidentFactor`）, [`scoring/score.py`](../../backend/src/saferoute/scoring/score.py)（交差点の負担）, [`scripts/compare_accidents.py`](../../backend/scripts/compare_accidents.py) |
+| ファイル | [`accident_risk.py`](../../backend/src/saferoute/core/accident_risk.py)（平滑化の計算）, [`accident_store.py`](../../backend/src/saferoute/infra/accident_store.py)（DB からの読み込み）, [`scoring/factors.py`](../../backend/src/saferoute/core/scoring/factors.py)（`AccidentFactor`）, [`scoring/score.py`](../../backend/src/saferoute/core/scoring/score.py)（交差点の負担）, [`scripts/compare_accidents.py`](../../backend/scripts/compare_accidents.py) |
 | 入力 | DB の `accident_assignments`（[機能12](12-accident-assignment.md)）、道路グラフ |
 | 出力 | グラフのノード・エッジに `accident_count`・`accident_score`、エッジに `junction_penalty_m`。画面には「事故の記録」「事故多発」の表示 |
 | 主なライブラリ | なし（計算はすべて自作。`math.log` のみ） |

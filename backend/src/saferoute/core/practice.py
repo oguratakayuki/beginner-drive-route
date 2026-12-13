@@ -12,14 +12,14 @@ from dataclasses import dataclass
 
 import networkx as nx
 
-from saferoute.roads import (
+from saferoute.core.roads import (
     approach_bearing,
     departure_bearing,
     is_merge,
     lanes_per_direction,
     turn_angle,
 )
-from saferoute.routing import Route
+from saferoute.core.routing import Route
 
 # 曲がったとみなす角度（caution.py の TURN_MIN_DEG と同じ考え方）
 TURN_MIN_DEG = 45

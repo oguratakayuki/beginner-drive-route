@@ -10,7 +10,7 @@ from logging.config import fileConfig
 
 from alembic import context
 
-from saferoute.db import Base, make_engine
+from saferoute.infra.db import Base, make_engine
 
 config = context.config
 if config.config_file_name is not None:

@@ -9,8 +9,8 @@
 
 import pytest
 
-from saferoute.practice import classify_turn, count_lane_change_stretches, count_skills
-from saferoute.routing import find_route
+from saferoute.core.practice import classify_turn, count_lane_change_stretches, count_skills
+from saferoute.core.routing import find_route
 
 
 @pytest.mark.parametrize(

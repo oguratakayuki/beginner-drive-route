@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`waypoints.py`](../../backend/src/saferoute/waypoints.py)（計算）, [`spot_store.py`](../../backend/src/saferoute/spot_store.py)（DB から候補を読む）, [`routing.py`](../../backend/src/saferoute/routing.py)（`cost_function`, `route_from_nodes`）, [`scripts/try_waypoints.py`](../../backend/scripts/try_waypoints.py) |
+| ファイル | [`waypoints.py`](../../backend/src/saferoute/core/waypoints.py)（計算）, [`spot_store.py`](../../backend/src/saferoute/infra/spot_store.py)（DB から候補を読む）, [`routing.py`](../../backend/src/saferoute/core/routing.py)（`cost_function`, `route_from_nodes`）, [`scripts/try_waypoints.py`](../../backend/scripts/try_waypoints.py) |
 | 入力 | 出発地・到着地、練習したいシーン（コンビニに駐車・駐車場で方向転換）、α、DB の `practice_spots`（[機能14](14-practice-spots.md)） |
 | 出力 | `StopPlan`（経由地を通るルート `WaypointRoute` と、寄れなかったシーン）。どのシーンにも寄れなければルートは `None` |
 | 主なライブラリ | NetworkX（`single_source_dijkstra_path_length`、`reverse`）, itertools（`product`, `permutations`）, PostGIS |

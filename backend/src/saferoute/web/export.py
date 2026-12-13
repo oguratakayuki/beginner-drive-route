@@ -14,12 +14,13 @@ from typing import Any
 
 import networkx as nx
 
-from saferoute.caution import Caution
-from saferoute.geo import edge_coords
-from saferoute.practice import SkillCount
-from saferoute.roads import EdgeAttr, GraphAttr, as_list
-from saferoute.routing import Route
-from saferoute.waypoints import Candidate
+from saferoute.app.service import RoutePlan
+from saferoute.core.caution import Caution
+from saferoute.core.geo import edge_coords
+from saferoute.core.practice import SkillCount
+from saferoute.core.roads import EdgeAttr, GraphAttr, as_list
+from saferoute.core.routing import Route
+from saferoute.core.waypoints import Candidate
 
 # 座標の小数点以下の桁数。6桁で約 0.1m の精度があり、ファイルサイズも抑えられる。
 COORD_DIGITS = 6
@@ -162,3 +163,18 @@ def save_geojson(data: GeoJSON, path: Path) -> None:
     #   indent=2          … 2スペースでインデントして読みやすくする
     # path.write_text は Ruby の File.write(path, 文字列)。
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def plan_to_geojson(graph: nx.MultiDiGraph, plan: RoutePlan) -> dict[str, GeoJSON]:
+    """RoutePlan を、frontend が読む4つの GeoJSON にする。
+
+    route / baseline / cautions の形はステップ1・2で出力していたファイルと同じ。
+    waypoints（経由地）はステップ3c で追加した。練習シーンを指定しなければ空。
+    ここでは計算をせず、plan_route で求めた結果を GeoJSON の形に写すだけにする。
+    """
+    return {
+        "route": route_to_geojson(graph, plan.route, plan.skills),
+        "baseline": route_to_geojson(graph, plan.baseline, plan.baseline_skills),
+        "cautions": cautions_to_geojson(plan.cautions),
+        "waypoints": waypoints_to_geojson(plan.stops, plan.unavailable),
+    }

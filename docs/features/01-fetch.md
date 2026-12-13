@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`config.py`](../../backend/src/saferoute/config.py), [`fetch.py`](../../backend/src/saferoute/fetch.py), [`area.py`](../../backend/src/saferoute/area.py) |
+| ファイル | [`config.py`](../../backend/src/saferoute/config.py), [`fetch.py`](../../backend/src/saferoute/infra/fetch.py), [`area.py`](../../backend/src/saferoute/core/area.py) |
 | 入力 | 地名 `福岡県, 日本`、ネットワーク種別 `drive` |
 | 出力 | `TargetArea`（県の境界）、`networkx.MultiDiGraph`（ノード 245,061 / エッジ 684,162） |
 | 主なライブラリ | OSMnx, NetworkX, shapely, GeoPandas |

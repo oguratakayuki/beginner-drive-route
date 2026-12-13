@@ -6,6 +6,7 @@
 将来的に防犯・防災マップへ拡張することを前提に設計しています。
 
 - `backend/` … Python：OSM 道路データ取得・リスクスコア算出・ルート探索・要注意ポイント・ルート API（FastAPI）
+  - `src/saferoute/` は4層：`core/`（純粋な計算）・`infra/`（DB・OSM）・`app/`（処理の流れ）・`web/`（API・GeoJSON）。依存の向きは web → app → core ← infra で、テストで守っています（[ADR-001](docs/design/adr-001-package-layout.md)）
 - `frontend/` … React + TypeScript による地図 UI（地図をクリックして出発地・到着地を選ぶ）
 - `docs/` … ドキュメント（[目次](docs/README.md)：機能一覧・データフロー・ライブラリ・処理の流れ・数学・機能別の詳細・設計書）
 
@@ -60,7 +61,7 @@ Docker を使わずに API だけ動かすこともできます（DB を使う�
 
 ```bash
 cd backend
-uv run uvicorn saferoute.api:app --reload --port 8000   # 受け付け開始まで約8秒
+uv run uvicorn saferoute.web.api:app --reload --port 8000   # 受け付け開始まで約8秒
 ```
 
 ```bash

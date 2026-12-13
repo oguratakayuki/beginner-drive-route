@@ -7,16 +7,16 @@
   uv run python scripts/compare_accidents.py
 """
 
-from saferoute.accident_store import attach_accidents
-from saferoute.fetch import load_graph
-from saferoute.routing import DEFAULT_ALPHA, NodeIndex, find_route
-from saferoute.scoring.factors import (
+from saferoute.core.routing import DEFAULT_ALPHA, NodeIndex, find_route
+from saferoute.core.scoring.factors import (
     AccidentFactor,
     MultiLaneFactor,
     NarrowRoadFactor,
     RoadClassFactor,
 )
-from saferoute.scoring.score import score_graph
+from saferoute.core.scoring.score import score_graph
+from saferoute.infra.accident_store import attach_accidents
+from saferoute.infra.fetch import load_graph
 
 # (名前, 出発地 (緯度, 経度), 到着地 (緯度, 経度))。駅などのおおよその位置
 TRIPS = [

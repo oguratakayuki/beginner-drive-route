@@ -28,7 +28,7 @@ from dataclasses import dataclass
 
 import networkx as nx
 
-from saferoute.roads import EdgeAttr, GraphAttr, NodeAttr, undirected_edges
+from saferoute.core.roads import EdgeAttr, GraphAttr, NodeAttr, undirected_edges
 
 # 相対リスクがこの値で、スコアが 1.0 になる。対数で 0〜1 に直すので、
 #   相対リスク 1（平均と同じ）→ 0、約5.5 → 0.5、30 以上 → 1.0

@@ -17,18 +17,17 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from saferoute.accidents import (
+from saferoute.config import DATA_DIR
+from saferoute.core.accidents import (
     OPENDATA_URL,
     PREF_CODE_FUKUOKA,
     AccidentParseError,
     AccidentRecord,
     parse_row,
-    read_rows,
-    upsert_accidents,
 )
-from saferoute.config import DATA_DIR
-from saferoute.db import Accident, make_engine
-from saferoute.fetch import load_area
+from saferoute.infra.accident_store import read_rows, upsert_accidents
+from saferoute.infra.db import Accident, make_engine
+from saferoute.infra.fetch import load_area
 
 RAW_DIR = DATA_DIR / "raw" / "accidents"
 YEARS = range(2019, 2026)  # 2019〜2025（range の終わりは含まない。Ruby の 2019...2026）

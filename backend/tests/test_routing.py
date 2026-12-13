@@ -19,7 +19,7 @@
 import networkx as nx
 import pytest
 
-from saferoute.routing import NodeIndex, find_route, nearest_node
+from saferoute.core.routing import NodeIndex, find_route, nearest_node
 
 
 # fixture：テスト関数の引数に `graph` と書くと、この関数の戻り値が渡される（RSpec の let(:graph)）。

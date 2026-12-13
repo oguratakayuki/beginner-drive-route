@@ -12,16 +12,16 @@
 from sqlalchemy import insert, text
 from sqlalchemy.orm import Session
 
-from saferoute.db import SRID, Spot
-from saferoute.routing import NodeIndex
-from saferoute.spots import PracticeSpot
-from saferoute.waypoints import (
+from saferoute.core.routing import NodeIndex
+from saferoute.core.spots import PracticeSpot
+from saferoute.core.waypoints import (
     CANDIDATES_PER_SCENE,
     Candidate,
     LatLon,
     NearbySpot,
     pick_candidates,
 )
+from saferoute.infra.db import SRID, Spot
 
 # ===========================================================================
 # 候補地の保存（scripts/fetch_spots.py から使う）

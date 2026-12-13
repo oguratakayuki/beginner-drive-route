@@ -1,4 +1,4 @@
-"""警察庁「交通事故統計情報のオープンデータ」（本票）の読み取りと、DB への保存。
+"""警察庁「交通事故統計情報のオープンデータ」（本票）の1行の読み取り。
 
 設計書 step3 §5.1・§5.2 の①（取り込み）に当たる。データの形（2019〜2025年で確認）:
   - CSV、Shift-JIS（cp932）、見出し行あり。値はすべて固定長の文字列（先頭の 0 に意味がある）
@@ -6,22 +6,16 @@
     列の位置ではなく見出しの名前で読む
   - 位置は世界測地系の度分秒を数字だけつなげた文字列（緯度9桁・経度10桁）
 
+このファイルは、CSV の1行（見出し → 値の辞書）を AccidentRecord にする計算だけを持つ。
+CSV ファイルの読み込みと DB への保存は accident_store.py にある。
+
 出典：警察庁「交通事故統計情報のオープンデータ」
 （https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html）を加工して作成
 """
 
-import csv
-from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
-
-from sqlalchemy import func
-from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
-
-from saferoute.db import SRID, Accident
 
 # 年ごとの本票の URL。{year} に 2019〜2025 が入る
 OPENDATA_URL = (
@@ -130,54 +124,3 @@ def parse_row(row: dict[str, str], year: int) -> AccidentRecord:
     # AccidentParseError は ValueError の子なので、dms_to_degrees の例外もここで受ける。
     except (KeyError, ValueError) as error:
         raise AccidentParseError(f"読み取れない行です: {error}") from error
-
-
-def read_rows(path: Path) -> Iterator[dict[str, str]]:
-    """CSV を1行ずつ「見出し → 値」の辞書として返す。
-
-    Iterator を返す関数（yield を使う関数）は、呼び出し側が for で回したときに1行ずつ読む。
-    ファイル全体（約60MB）を一度にメモリに載せない（Ruby の Enumerator / CSV.foreach と同じ）。
-    newline="" は csv モジュールの決まりごと（改行の扱いを csv に任せる）。
-    """
-    with open(path, encoding=CSV_ENCODING, newline="") as f:
-        # DictReader は1行目を見出しとして、各行を {見出し: 値} の辞書にする
-        # （Ruby の CSV.foreach(path, headers: true) の row.to_h）
-        yield from csv.DictReader(f)
-
-
-def upsert_accidents(session: Session, records: Iterable[AccidentRecord]) -> int:
-    """事故を DB に保存する。同じ事故（年・都道府県・警察署・本票番号）があれば上書きする。
-
-    INSERT ... ON CONFLICT DO UPDATE（PostgreSQL の upsert）を使う。
-    Rails の upsert_all(..., unique_by: :uq_accidents_report) に相当する。
-    戻り値は渡した件数。commit は呼び出し側で行う。
-    """
-    values = [
-        {
-            "year": r.year,
-            "pref_code": r.pref_code,
-            "station_code": r.station_code,
-            "report_no": r.report_no,
-            "occurred_at": r.occurred_at,
-            "severity": r.severity,
-            "deaths": r.deaths,
-            "injuries": r.injuries,
-            "road_shape": r.road_shape,
-            "accident_type": r.accident_type,
-            # PostGIS の点。ST_MakePoint は (経度, 緯度) の順
-            "geom": func.ST_SetSRID(func.ST_MakePoint(r.lon, r.lat), SRID),
-            "raw": r.raw,
-        }
-        for r in records
-    ]
-    if not values:
-        return 0
-    statement = insert(Accident).values(values)
-    # excluded は「今回入れようとした値」（SQL の EXCLUDED）。キー以外の列をすべて新しい値にする
-    updated = {
-        column: statement.excluded[column]
-        for column in values[0]
-        if column not in ("year", "pref_code", "station_code", "report_no")
-    }
-    session.execute(statement.on_conflict_do_update(constraint="uq_accidents_report", set_=updated))
-    return len(values)

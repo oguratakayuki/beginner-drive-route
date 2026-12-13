@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`caution.py`](../../backend/src/saferoute/caution.py)（判定ルール）, [`roads.py`](../../backend/src/saferoute/roads.py)（角度・大きな道路・合流の判定）, [`geo.py`](../../backend/src/saferoute/geo.py) |
+| ファイル | [`caution.py`](../../backend/src/saferoute/core/caution.py)（判定ルール）, [`roads.py`](../../backend/src/saferoute/core/roads.py)（角度・大きな道路・合流の判定）, [`geo.py`](../../backend/src/saferoute/core/geo.py) |
 | 入力 | リスク付きグラフ、`Route`（[3](03-routing.md) の出力） |
 | 出力 | `Caution` のリスト（地点・曲がる角度・種別・説明文） |
 | 主なライブラリ | OSMnx（`calculate_bearing`）, NetworkX, Shapely |

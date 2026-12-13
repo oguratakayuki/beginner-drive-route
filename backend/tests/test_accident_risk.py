@@ -13,7 +13,7 @@ import math
 
 import pytest
 
-from saferoute.accident_risk import (
+from saferoute.core.accident_risk import (
     RELATIVE_RISK_FOR_MAX_SCORE,
     AccidentCounts,
     GammaPrior,

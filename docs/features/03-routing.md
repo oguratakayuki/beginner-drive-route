@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ファイル | [`routing.py`](../../backend/src/saferoute/routing.py), [`scripts/compare_alpha.py`](../../backend/scripts/compare_alpha.py) |
+| ファイル | [`routing.py`](../../backend/src/saferoute/core/routing.py), [`scripts/compare_alpha.py`](../../backend/scripts/compare_alpha.py) |
 | 入力 | リスク付きグラフ（[2](02-scoring.md) の出力）、出発地・目的地の緯度経度、α |
 | 出力 | `Route`（通るノードとエッジの列、距離・平均リスク・高リスク区間の距離） |
 | 主なライブラリ | NetworkX（`shortest_path`）, OSMnx（`great_circle`）, NumPy |

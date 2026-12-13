@@ -14,12 +14,12 @@
 import networkx as nx
 
 # Shapely の LineString は「折れ線」を表す図形オブジェクト（OSMnx の geometry と同じ型）。
-from saferoute.caution import (
+from saferoute.core.caution import (
     JunctionContext,
     find_cautions,
     judge,
 )
-from saferoute.routing import find_route
+from saferoute.core.routing import find_route
 
 # ===========================================================================
 # 1. 判定ルール（judge）

@@ -9,7 +9,7 @@
 # Counter は「要素ごとの出現回数」を数える辞書（Ruby の Array#tally の結果に近い）。
 from collections import Counter
 
-from saferoute.fetch import load_graph
+from saferoute.infra.fetch import load_graph
 
 TAGS_TO_INSPECT = ["highway", "lanes", "oneway", "maxspeed", "junction", "lit"]
 

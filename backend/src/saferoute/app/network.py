@@ -17,11 +17,11 @@ from dataclasses import dataclass
 
 import networkx as nx
 
-from saferoute.accident_store import attach_accidents
-from saferoute.area import TargetArea
-from saferoute.fetch import load_area, load_graph
-from saferoute.routing import NodeIndex
-from saferoute.scoring import score_graph
+from saferoute.core.area import TargetArea
+from saferoute.core.routing import NodeIndex
+from saferoute.core.scoring import score_graph
+from saferoute.infra.accident_store import attach_accidents
+from saferoute.infra.fetch import load_area, load_graph
 
 
 @dataclass(frozen=True)

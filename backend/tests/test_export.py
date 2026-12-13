@@ -16,9 +16,9 @@ import json
 
 import networkx as nx
 
-from saferoute.caution import Caution
-from saferoute.export import cautions_to_geojson, route_to_geojson, save_geojson
-from saferoute.routing import find_route
+from saferoute.core.caution import Caution
+from saferoute.core.routing import find_route
+from saferoute.web.export import cautions_to_geojson, route_to_geojson, save_geojson
 
 
 def make_graph() -> nx.MultiDiGraph:

@@ -12,8 +12,9 @@ API はこの例外を 400 エラーに変換するだけなので、「どん�
 
 import pytest
 
-from saferoute.service import RouteRequestError, parse_latlon, plan_route, plan_to_geojson
-from saferoute.waypoints import Candidate
+from saferoute.app.service import RouteRequestError, parse_latlon, plan_route
+from saferoute.core.waypoints import Candidate
+from saferoute.web.export import plan_to_geojson
 
 from conftest import CENTER, EAST, FAR_FROM_ROADS, ISOLATED, SOUTH
 

@@ -10,9 +10,9 @@
 import pytest
 from sqlalchemy import create_engine
 
-import saferoute.accident_store as accident_store
-from saferoute.accident_store import attach_accidents, load_accident_counts
-from saferoute.road_store import assign_accidents, load_roads
+import saferoute.infra.accident_store as accident_store
+from saferoute.infra.accident_store import attach_accidents, load_accident_counts
+from saferoute.infra.road_store import assign_accidents, load_roads
 
 from conftest import add_accident
 

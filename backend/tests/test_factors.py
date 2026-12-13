@@ -14,7 +14,7 @@ pytest の書き方は tests/README.md（RSpec との対応表）を参照。
 
 import pytest
 
-from saferoute.scoring.factors import (
+from saferoute.core.scoring.factors import (
     AccidentFactor,
     MultiLaneFactor,
     NarrowRoadFactor,

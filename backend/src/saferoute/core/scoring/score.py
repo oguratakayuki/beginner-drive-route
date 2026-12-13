@@ -12,10 +12,10 @@ from typing import Any
 
 import networkx as nx
 
-from saferoute.roads import EdgeAttr, NodeAttr
+from saferoute.core.roads import EdgeAttr, NodeAttr
 
 # 丸括弧で囲むと、import する名前を複数行に分けて書ける。
-from saferoute.scoring.factors import (
+from saferoute.core.scoring.factors import (
     AccidentFactor,
     MultiLaneFactor,
     NarrowRoadFactor,

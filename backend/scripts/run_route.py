@@ -14,11 +14,11 @@
 # argparse はコマンドライン引数を解析する標準ライブラリ（Ruby の OptionParser）。
 import argparse
 
+from saferoute.app.network import load_network
+from saferoute.app.service import parse_latlon, plan_route
 from saferoute.config import OUTPUT_DIR
-from saferoute.export import GeoJSON, save_geojson
-from saferoute.network import load_network
-from saferoute.routing import DEFAULT_ALPHA
-from saferoute.service import parse_latlon, plan_route, plan_to_geojson
+from saferoute.core.routing import DEFAULT_ALPHA
+from saferoute.web.export import GeoJSON, plan_to_geojson, save_geojson
 
 DEFAULT_ORIGIN = "33.5806,130.3776"  # 六本松駅付近
 DEFAULT_DESTINATION = "33.5916,130.3988"  # 天神駅付近

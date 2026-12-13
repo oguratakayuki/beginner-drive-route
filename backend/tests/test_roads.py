@@ -18,7 +18,7 @@ import pytest
 # Shapely の LineString は「折れ線」を表す図形オブジェクト（OSMnx の geometry と同じ型）。
 from shapely.geometry import LineString
 
-from saferoute.roads import (
+from saferoute.core.roads import (
     EdgeAttr,
     approach_bearing,
     describe_road,
@@ -29,7 +29,7 @@ from saferoute.roads import (
     road_rank,
     turn_angle,
 )
-from saferoute.scoring import score_graph
+from saferoute.core.scoring import score_graph
 
 # ===========================================================================
 # 1. タグ読み取り（parse_lanes / read_lanes）

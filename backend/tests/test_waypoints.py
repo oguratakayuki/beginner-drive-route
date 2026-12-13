@@ -16,8 +16,8 @@ import math
 import networkx as nx
 import pytest
 
-from saferoute.routing import NodeIndex
-from saferoute.waypoints import (
+from saferoute.core.routing import NodeIndex
+from saferoute.core.waypoints import (
     Candidate,
     NearbySpot,
     best_order,

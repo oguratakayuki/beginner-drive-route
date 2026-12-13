@@ -1,12 +1,14 @@
 """出発地・到着地の緯度経度から、画面に返すルート一式を作る。
 
 API（api.py）とコマンド（scripts/run_route.py）の両方から使う「処理の流れ」をここにまとめる。
-個々の計算（経路探索・要注意ポイント・GeoJSON 変換）は各モジュールに任せ、
+個々の計算（経路探索・要注意ポイントなど）は core の各モジュールに任せ、
 このファイルでは「入力のチェック」と「呼び出す順番」だけを担当する。
 
     緯度経度 ─▶ 入力チェック ─▶ 最寄りの交差点 ─▶ ルート探索（α と α=0）
             ─▶（練習シーンがあれば）経由地を選んでルートを作り直す
-            ─▶ 要注意ポイント・練習できる動作 ─▶ GeoJSON 4種類
+            ─▶ 要注意ポイント・練習できる動作 ─▶ RoutePlan
+
+RoutePlan を画面向けの GeoJSON にするのは web 層の export.plan_to_geojson。
 """
 
 from collections.abc import Sequence
@@ -14,12 +16,11 @@ from dataclasses import dataclass, field
 
 import networkx as nx
 
-from saferoute.caution import Caution, find_cautions
-from saferoute.export import GeoJSON, cautions_to_geojson, route_to_geojson, waypoints_to_geojson
-from saferoute.network import RoadNetwork
-from saferoute.practice import SkillCount, count_skills
-from saferoute.routing import Route, find_route
-from saferoute.waypoints import SCENES, Candidate, CandidateFinder, LatLon, plan_stops
+from saferoute.app.network import RoadNetwork
+from saferoute.core.caution import Caution, find_cautions
+from saferoute.core.practice import SkillCount, count_skills
+from saferoute.core.routing import Route, find_route
+from saferoute.core.waypoints import SCENES, Candidate, CandidateFinder, LatLon, plan_stops
 
 # LatLon は (緯度, 経度) のタプルの別名（型エイリアス）。
 # CandidateFinder は練習シーンの候補を集めるものの型。API では DB 版
@@ -167,18 +168,3 @@ def _nearest_nodes(network: RoadNetwork, origin: LatLon, destination: LatLon) ->
     if origin_node == destination_node:
         raise RouteRequestError("出発地と到着地が近すぎます（同じ交差点になります）")
     return origin_node, destination_node
-
-
-def plan_to_geojson(graph: nx.MultiDiGraph, plan: RoutePlan) -> dict[str, GeoJSON]:
-    """RoutePlan を、frontend が読む4つの GeoJSON にする。
-
-    route / baseline / cautions の形はステップ1・2で出力していたファイルと同じ。
-    waypoints（経由地）はステップ3c で追加した。練習シーンを指定しなければ空。
-    ここでは計算をせず、plan_route で求めた結果を GeoJSON の形に写すだけにする。
-    """
-    return {
-        "route": route_to_geojson(graph, plan.route, plan.skills),
-        "baseline": route_to_geojson(graph, plan.baseline, plan.baseline_skills),
-        "cautions": cautions_to_geojson(plan.cautions),
-        "waypoints": waypoints_to_geojson(plan.stops, plan.unavailable),
-    }
