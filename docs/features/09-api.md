@@ -52,37 +52,54 @@ flowchart TD
 API（`api.py`）とコマンド（`scripts/run_route.py`）は、どちらも「入力チェック → 最寄りの交差点 → ルート探索 → 要注意ポイント」を行います。
 同じ処理を2か所に書かないよう、`plan_route()` にまとめました。
 
+`plan_route` 本体は「入力チェック → 呼び出す順番」だけが読めるようにし、チェックの中身は小さな関数に分けています（[Issue #2](https://github.com/oguratakayuki/beginner-drive-route/issues/2)）。
+
 ```python
-def plan_route(network, origin, destination, alpha) -> RoutePlan:
-    if not 0 <= alpha <= MAX_ALPHA:
-        raise RouteRequestError(...)
-    nodes = []
-    for label, (lat, lon) in [("出発地", origin), ("到着地", destination)]:
-        if not network.area.contains(lat, lon):
-            raise RouteRequestError(f"{label}が対象エリア（福岡県）の外です: {lat}, {lon}")
-        nearest = network.index.nearest(lat, lon)
-        if nearest.distance_m > MAX_SNAP_DISTANCE_M:   # 1km
-            raise RouteRequestError(f"{label}の近くに車で通れる道路がありません（…）")
-        nodes.append(nearest.node)
-    origin_node, destination_node = nodes
+def plan_route(network, origin, destination, alpha, scenes=(), finder=None) -> RoutePlan:
+    # 1. 入力のチェック
+    _check_options(alpha, scenes)              # α の範囲・知らない練習シーン
+    origin_node, destination_node = _nearest_nodes(network, origin, destination)
     graph = network.graph
-    if origin_node == destination_node:
-        raise RouteRequestError("出発地と到着地が近すぎます（同じ交差点になります）")
+
+    # 2. ルート探索（リスクを考慮したルートと、比較用の最短経路）
     try:
         route = find_route(graph, origin_node, destination_node, alpha)
         baseline = find_route(graph, origin_node, destination_node, alpha=0)
     except nx.NetworkXNoPath:
         raise RouteRequestError("出発地から到着地へ車で行けるルートが見つかりません") from None
+
+    # 3. 練習シーンがあれば、候補を集め（DB）、寄り方を決めて（計算）、ルートを差し替える
+    if scenes:
+        groups = {s: finder.find(s, origin, destination) for s in dict.fromkeys(scenes)}
+        stop_plan = plan_stops(graph, origin_node, destination_node, groups, alpha)
+        ...
+
+    # 4. ルート上の要注意ポイントと、練習できる動作
     return RoutePlan(
         route=route,
         baseline=baseline,
         cautions=find_cautions(graph, route),
         skills=count_skills(graph, route),             # 練習できる動作（機能16）
         baseline_skills=count_skills(graph, baseline),
+        stops=stops,
+        unavailable=unavailable,
     )
+
+
+def _nearest_nodes(network, origin, destination) -> tuple[int, int]:
+    for label, (lat, lon) in [("出発地", origin), ("到着地", destination)]:
+        if not network.area.contains(lat, lon):
+            raise RouteRequestError(f"{label}が対象エリア（福岡県）の外です: {lat}, {lon}")
+        nearest = network.index.nearest(lat, lon)
+        if nearest.distance_m > MAX_SNAP_DISTANCE_M:   # 1km
+            raise RouteRequestError(f"{label}の近くに車で通れる道路がありません（…）")
+        ...
+    if origin_node == destination_node:
+        raise RouteRequestError("出発地と到着地が近すぎます（同じ交差点になります）")
+    return origin_node, destination_node
 ```
 
-（練習シーンの経由地の処理は省略。[機能15](15-waypoints.md)）
+練習シーンの寄り方（全部には寄れないときに1つだけ寄る、など）は `waypoints.plan_stops` が決め、service は呼ぶだけです（[機能15](15-waypoints.md)）。
 
 計算はすべて `plan_route` で済ませ、`plan_to_geojson` は結果を GeoJSON の形に写すだけにしています（[Issue #4](https://github.com/oguratakayuki/beginner-drive-route/issues/4)）。
 

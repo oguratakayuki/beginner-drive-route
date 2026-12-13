@@ -9,7 +9,7 @@ API（api.py）とコマンド（scripts/run_route.py）の両方から使う「
             ─▶ 要注意ポイント・練習できる動作 ─▶ GeoJSON 4種類
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import networkx as nx
@@ -19,15 +19,12 @@ from saferoute.export import GeoJSON, cautions_to_geojson, route_to_geojson, way
 from saferoute.network import RoadNetwork
 from saferoute.practice import SkillCount, count_skills
 from saferoute.routing import Route, find_route
-from saferoute.waypoints import SCENES, Candidate, WaypointRoute, choose_waypoints
+from saferoute.waypoints import SCENES, Candidate, CandidateFinder, LatLon, plan_stops
 
-# (緯度, 経度) のタプルに LatLon という別名を付ける（型エイリアス）。
-LatLon = tuple[float, float]
-
-# 練習シーンの候補を集める関数の型：(シーン, 出発地, 到着地) → 候補の一覧。
-# API では DB（PostGIS）から集める関数を渡し、テストでは手で作った候補を返す関数を渡す。
+# LatLon は (緯度, 経度) のタプルの別名（型エイリアス）。
+# CandidateFinder は練習シーンの候補を集めるものの型。API では DB 版
+# （spot_store.DbCandidateFinder）を渡し、テストでは手で作った候補を返す偽物を渡す。
 # こうしておくと、service は DB を知らずに済む（依存性の注入）。
-CandidateFinder = Callable[[str, LatLon, LatLon], list[Candidate]]
 
 # α の上限。設計書の分析で、α が 3.64 を超えるとルートが変わらなくなったので、余裕を持たせて 10。
 MAX_ALPHA = 10.0
@@ -86,7 +83,7 @@ def plan_route(
     destination: LatLon,
     alpha: float,
     scenes: Sequence[str] = (),
-    find_candidates: CandidateFinder | None = None,
+    finder: CandidateFinder | None = None,
 ) -> RoutePlan:
     """出発地 → 到着地のルート・比較用の最短経路・要注意ポイントを作る。
 
@@ -98,18 +95,62 @@ def plan_route(
       - 2地点がつながっていない（一方通行の関係で行き止まりになるなど）
       - 知らない練習シーンを指定した
 
-    練習シーン（scenes）を指定したときは、find_candidates で候補を集め、経由地を通るルートにする。
-    近くに候補がない・遠回りの予算を超えるシーンは寄らずに、unavailable に入れて返す
-    （ルート自体は作れるので、エラーにはしない）。全部のシーンには寄れなくても、
-    1つなら寄れるときは、そのシーンだけに寄る。
+    練習シーン（scenes）を指定したときは、finder で候補を集め、経由地を通るルートにする。
+    どのシーンにどう寄るか（全部には寄れないときに1つだけ寄る、など）は
+    waypoints.plan_stops が決める。
+    寄れなかったシーンは unavailable に入れて返す（ルート自体は作れるので、エラーにはしない）。
     """
+    # 1. 入力のチェック
+    _check_options(alpha, scenes)
+    origin_node, destination_node = _nearest_nodes(network, origin, destination)
+    graph = network.graph
+
+    # 2. ルート探索（リスクを考慮したルートと、比較用の最短経路）
+    try:
+        route = find_route(graph, origin_node, destination_node, alpha)
+        baseline = find_route(graph, origin_node, destination_node, alpha=0)
+    except nx.NetworkXNoPath:
+        # NetworkX は経路がないとき NetworkXNoPath を投げる。利用者向けの例外に置き換える。
+        raise RouteRequestError("出発地から到着地へ車で行けるルートが見つかりません") from None
+
+    # 3. 練習シーンがあれば、候補を集め（DB）、寄り方を決めて（計算）、ルートを差し替える
+    stops: list[Candidate] = []
+    unavailable: list[str] = []
+    if scenes:
+        if finder is None:
+            raise ValueError("練習シーンを指定するときは finder が必要です")
+        # dict.fromkeys で重複を除きつつ順番を保つ（Ruby の scenes.uniq）
+        groups = {s: finder.find(s, origin, destination) for s in dict.fromkeys(scenes)}
+        stop_plan = plan_stops(graph, origin_node, destination_node, groups, alpha)
+        unavailable = stop_plan.unavailable
+        if stop_plan.chosen is not None:
+            route, stops = stop_plan.chosen.route, stop_plan.chosen.stops
+
+    # 4. ルート上の要注意ポイントと、練習できる動作
+    return RoutePlan(
+        route=route,
+        baseline=baseline,
+        cautions=find_cautions(graph, route),
+        skills=count_skills(graph, route),
+        baseline_skills=count_skills(graph, baseline),
+        stops=stops,
+        unavailable=unavailable,
+    )
+
+
+def _check_options(alpha: float, scenes: Sequence[str]) -> None:
+    """α と練習シーンの指定を確かめる。誤りがあれば RouteRequestError。"""
     unknown = [s for s in scenes if s not in SCENES]
     if unknown:
         raise RouteRequestError(f"練習シーンの指定が正しくありません: {', '.join(unknown)}")
     if not 0 <= alpha <= MAX_ALPHA:
         raise RouteRequestError(f"α は 0〜{MAX_ALPHA:g} の範囲で指定してください: {alpha}")
-    # 辞書の .items() と同じように、(ラベル, 値) の組を順に調べる。
+
+
+def _nearest_nodes(network: RoadNetwork, origin: LatLon, destination: LatLon) -> tuple[int, int]:
+    """出発地・到着地の最寄りの交差点を返す。ルートを作れない地点なら RouteRequestError。"""
     nodes: list[int] = []
+    # 辞書の .items() と同じように、(ラベル, 値) の組を順に調べる。
     for label, (lat, lon) in [("出発地", origin), ("到着地", destination)]:
         if not network.area.contains(lat, lon):
             raise RouteRequestError(f"{label}が対象エリア（福岡県）の外です: {lat}, {lon}")
@@ -123,56 +164,9 @@ def plan_route(
 
     # リストの分解代入（Ruby の a, b = [1, 2]）。
     origin_node, destination_node = nodes
-    graph = network.graph
     if origin_node == destination_node:
         raise RouteRequestError("出発地と到着地が近すぎます（同じ交差点になります）")
-
-    try:
-        route = find_route(graph, origin_node, destination_node, alpha)
-        baseline = find_route(graph, origin_node, destination_node, alpha=0)
-    except nx.NetworkXNoPath:
-        # NetworkX は経路がないとき NetworkXNoPath を投げる。利用者向けの例外に置き換える。
-        raise RouteRequestError("出発地から到着地へ車で行けるルートが見つかりません") from None
-
-    stops: list[Candidate] = []
-    unavailable: list[str] = []
-    if scenes:
-        if find_candidates is None:
-            raise ValueError("練習シーンを指定するときは find_candidates が必要です")
-        # dict.fromkeys で重複を除きつつ順番を保つ（Ruby の scenes.uniq）
-        groups = {s: find_candidates(s, origin, destination) for s in dict.fromkeys(scenes)}
-        # 候補が1つもないシーンは、先に「寄れない」とする
-        unavailable = [s for s, group in groups.items() if not group]
-        available = [s for s, group in groups.items() if group]
-
-        def choose(selected: list[str]) -> WaypointRoute | None:
-            return choose_waypoints(
-                graph, origin_node, destination_node, [groups[s] for s in selected], alpha
-            )
-
-        chosen = choose(available) if available else None
-        if chosen is None and len(available) > 1:
-            # 全部には寄れない（遠回りの予算を超える）ときは、1つずつ試して、
-            # 寄れるもののうちコストが最小のシーンだけに寄る
-            singles = [(s, choose([s])) for s in available]
-            feasible = [(s, c) for s, c in singles if c is not None]
-            if feasible:
-                kept, chosen = min(feasible, key=lambda pair: pair[1].cost)
-                unavailable += [s for s in available if s != kept]
-        if chosen is None:
-            unavailable += [s for s in available if s not in unavailable]
-        else:
-            route, stops = chosen.route, chosen.stops
-
-    return RoutePlan(
-        route=route,
-        baseline=baseline,
-        cautions=find_cautions(graph, route),
-        skills=count_skills(graph, route),
-        baseline_skills=count_skills(graph, baseline),
-        stops=stops,
-        unavailable=unavailable,
-    )
+    return origin_node, destination_node
 
 
 def plan_to_geojson(graph: nx.MultiDiGraph, plan: RoutePlan) -> dict[str, GeoJSON]:

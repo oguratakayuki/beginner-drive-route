@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from saferoute.db import make_engine
 from saferoute.network import load_network
 from saferoute.routing import DEFAULT_ALPHA, find_route
-from saferoute.waypoints import SCENES, choose_waypoints, find_candidates
+from saferoute.spot_store import DbCandidateFinder
+from saferoute.waypoints import SCENES, choose_waypoints
 
 TRIPS = [
     ("六本松→天神", (33.5806, 130.3776), (33.5916, 130.3988)),
@@ -29,13 +30,14 @@ def main() -> None:
     network = load_network()  # API と同じ状態の道路グラフ（事故・スコア付き）
     graph, index = network.graph, network.index
     with Session(make_engine()) as session:
+        finder = DbCandidateFinder(session, index)
         for name, origin, destination in TRIPS:
             o, d = index.nearest(*origin).node, index.nearest(*destination).node
             direct = find_route(graph, o, d, DEFAULT_ALPHA)
             print(f"\n{name}：経由地なし {direct.length_m / 1000:.2f}km")
             for kinds in SCENE_SETS:
                 started = time.perf_counter()
-                groups = [find_candidates(session, index, k, origin, destination) for k in kinds]
+                groups = [finder.find(k, origin, destination) for k in kinds]
                 result = choose_waypoints(graph, o, d, groups, DEFAULT_ALPHA)
                 elapsed = time.perf_counter() - started
                 label = "＋".join(SCENES[k] for k in kinds)

@@ -3,11 +3,17 @@
     出発地 O ─▶ 経由地 P1 ─▶ 経由地 P2 ─▶ 到着地 D
 
 [手順]
-  ① シーン（コンビニに駐車・方向転換）ごとに、候補地を DB から集める（find_candidates）
+  ① シーン（コンビニに駐車・方向転換）ごとに、候補地を DB から集める（CandidateFinder）
        直線距離で d(O,P) + d(P,D) が小さい順に K 件（寄り道が小さそうなもの）
+       DB とのやりとりは spot_store.py。このファイルは、読んだ候補地を交差点に対応づけるだけ
+       （pick_candidates）
   ② 各候補の「組み合わせ × 立ち寄る順番」をすべて試し、総コストが最小のものを選ぶ（best_order）
        シーンが2つ・K=5 なら 5 × 5 × 2通り = 50通り
   ③ 選んだ順に、区間ごとのルートをつなぐ（choose_waypoints）
+  ④ 全部のシーンには寄れないときは、1つだけ寄る（plan_stops）
+
+このファイルは DB を知らない（SQL を持たない）。候補を集める処理は CandidateFinder という
+「約束（Protocol）」だけを決めておき、本物（DB 版）は spot_store.py、テストでは偽物を渡す。
 
 [速くするための工夫]
 区間（O→P、P→Q、Q→D）ごとに探索すると、50通り × 3区間で150回の探索になる。そこで:
@@ -22,13 +28,12 @@
 """
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import permutations, product
+from typing import Protocol
 
 import networkx as nx
-from sqlalchemy import text
-from sqlalchemy.orm import Session
 
 from saferoute.routing import NodeIndex, Route, cost_function, route_from_nodes
 
@@ -48,16 +53,16 @@ MAX_SPOT_TO_NODE_M = 200.0
 MAX_DETOUR_RATIO = 1.0
 MIN_EXTRA_COST_M = 3000.0
 
-# 直線距離で近い順に並べる SQL。::geography でメートル単位の距離にする（機能12 と同じ）。
-# 同じ交差点に寄る候補が重なることがあるので、K の3倍を取ってから重複を除く
-_NEARBY_SQL = """
-SELECT id, name, area_m2, ST_Y(geom) AS lat, ST_X(geom) AS lon
-FROM practice_spots
-WHERE kind = :kind
-ORDER BY ST_Distance(geom::geography, ST_SetSRID(ST_MakePoint(:o_lon, :o_lat), 4326)::geography)
-       + ST_Distance(geom::geography, ST_SetSRID(ST_MakePoint(:d_lon, :d_lat), 4326)::geography)
-LIMIT :limit
-"""
+
+@dataclass(frozen=True)
+class NearbySpot:
+    """DB から読んだ候補地1か所（まだ交差点に対応づけていないもの）。"""
+
+    spot_id: int  # practice_spots の ID
+    name: str | None
+    lat: float
+    lon: float
+    area_m2: float | None
 
 
 @dataclass(frozen=True)
@@ -82,35 +87,42 @@ class WaypointRoute:
     cost: float  # 総コスト（経由地のないルートと同じく、距離 × (1 + α × リスク) ＋ 交差点の負担）
 
 
-def find_candidates(
-    session: Session,
+# 型の別名：(緯度, 経度)
+LatLon = tuple[float, float]
+
+
+# Protocol は「このメソッドを持っていれば、この型として扱える」という約束を書くもの。
+# 継承は要らず、同じ名前・引数のメソッドを持つクラスなら何でも渡せる（Ruby のダックタイピングに、
+# 型チェックが付いたもの）。DB 版（spot_store.DbCandidateFinder）とテスト用の偽物を差し替えられる。
+class CandidateFinder(Protocol):
+    """練習シーンの候補を集めるもの（Repository）。"""
+
+    def find(self, kind: str, origin: LatLon, destination: LatLon) -> list[Candidate]:
+        """シーン1つ分の候補を、寄り道が小さそうな順に最大 CANDIDATES_PER_SCENE 件返す。"""
+        ...  # Protocol では中身を書かない（`...` は「省略」を表す Python の値）
+
+
+def pick_candidates(
+    spots: Iterable[NearbySpot],
     index: NodeIndex,
     kind: str,
-    origin: tuple[float, float],
-    destination: tuple[float, float],
     limit: int = CANDIDATES_PER_SCENE,
 ) -> list[Candidate]:
-    """シーン1つ分の候補を、寄り道が小さそうな順に最大 limit 件返す。"""
-    rows = session.execute(
-        text(_NEARBY_SQL),
-        {
-            "kind": kind,
-            "o_lat": origin[0],
-            "o_lon": origin[1],
-            "d_lat": destination[0],
-            "d_lon": destination[1],
-            "limit": limit * 3,
-        },
-    )
+    """寄り道が小さい順に並んだ候補地を、寄るときに通る交差点に対応づけ、最大 limit 件返す。
+
+    次の候補地は除く:
+      - 最寄りの交差点まで MAX_SPOT_TO_NODE_M より遠い（寄ったつもりで寄れていないルートになる）
+      - 前の候補地と同じ交差点に寄る（並び順が先のものの方が、寄り道が小さい）
+    """
     candidates: list[Candidate] = []
     used_nodes: set[int] = set()  # set は重複しない集合（Ruby の Set）
-    for row in rows:
-        nearest = index.nearest(row.lat, row.lon)
+    for spot in spots:
+        nearest = index.nearest(spot.lat, spot.lon)
         if nearest.distance_m > MAX_SPOT_TO_NODE_M or nearest.node in used_nodes:
             continue
         used_nodes.add(nearest.node)
         candidates.append(
-            Candidate(row.id, kind, row.name, row.lat, row.lon, row.area_m2, nearest.node)
+            Candidate(spot.spot_id, kind, spot.name, spot.lat, spot.lon, spot.area_m2, nearest.node)
         )
         if len(candidates) == limit:
             break
@@ -211,3 +223,48 @@ def choose_waypoints(
     for a, b in zip(points[:-1], points[1:], strict=True):
         nodes += nx.shortest_path(graph, a, b, weight=weight)[1:]
     return WaypointRoute(route=route_from_nodes(graph, nodes, alpha), stops=stops, cost=total)
+
+
+# ===========================================================================
+# 練習シーンへの立ち寄り方の判断
+# ===========================================================================
+
+
+@dataclass(frozen=True)
+class StopPlan:
+    """練習シーンにどう寄るかの判断結果。"""
+
+    chosen: WaypointRoute | None  # 経由地を通るルート。どのシーンにも寄れなければ None
+    unavailable: list[str]  # 寄れなかったシーン
+
+
+def plan_stops(
+    graph: nx.MultiDiGraph,
+    origin: int,
+    destination: int,
+    groups: Mapping[str, Sequence[Candidate]],
+    alpha: float,
+) -> StopPlan:
+    """シーンごとの候補（groups）から、どのシーンにどう寄るかを決める。
+
+    1. 候補が1つもないシーンは、先に「寄れない」とする
+    2. 残りのシーン全部に寄るルートを探す
+    3. 全部には寄れない（遠回りの予算を超える）ときは、1つずつ試して、
+       寄れるもののうちコストが最小のシーンだけに寄る（片方が無理なせいで、もう片方まで諦めない）
+    """
+    unavailable = [s for s, group in groups.items() if not group]
+    available = [s for s, group in groups.items() if group]
+
+    def choose(selected: list[str]) -> WaypointRoute | None:
+        return choose_waypoints(graph, origin, destination, [groups[s] for s in selected], alpha)
+
+    chosen = choose(available) if available else None
+    if chosen is None and len(available) > 1:
+        singles = [(s, choose([s])) for s in available]
+        feasible = [(s, c) for s, c in singles if c is not None]
+        if feasible:
+            kept, chosen = min(feasible, key=lambda pair: pair[1].cost)
+            unavailable += [s for s in available if s != kept]
+    if chosen is None:
+        unavailable += [s for s in available if s not in unavailable]
+    return StopPlan(chosen=chosen, unavailable=unavailable)

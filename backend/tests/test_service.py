@@ -146,9 +146,17 @@ def test_plan_route_rejects_alpha_out_of_range(network, alpha):
 # ===========================================================================
 
 
-def finder_returning(candidates_by_scene):
-    """シーンごとに決まった候補を返す「候補を集める関数」を作る（DB の代わり）。"""
-    return lambda kind, origin, destination: candidates_by_scene.get(kind, [])
+class FakeFinder:
+    """シーンごとに決まった候補を返す、候補を集めるものの偽物（DB の代わり）。
+
+    waypoints.CandidateFinder と同じ find メソッドを持つので、本物の代わりに渡せる。
+    """
+
+    def __init__(self, candidates_by_scene):
+        self.candidates_by_scene = candidates_by_scene
+
+    def find(self, kind, origin, destination):
+        return self.candidates_by_scene.get(kind, [])
 
 
 def test_plan_route_with_scene_goes_through_waypoint(network):
@@ -160,7 +168,7 @@ def test_plan_route_with_scene_goes_through_waypoint(network):
 
     plan = plan_route(
         network, SOUTH, EAST, alpha=2,
-        scenes=["convenience"], find_candidates=finder_returning({"convenience": [shop]}),
+        scenes=["convenience"], finder=FakeFinder({"convenience": [shop]}),
     )  # fmt: skip
 
     assert plan.route.nodes == [1, 2, 4, 2, 3]
@@ -176,7 +184,7 @@ def test_plan_route_reports_scene_without_candidates(network):
     """
     plan = plan_route(
         network, SOUTH, EAST, alpha=2,
-        scenes=["turnaround"], find_candidates=finder_returning({}),
+        scenes=["turnaround"], finder=FakeFinder({}),
     )  # fmt: skip
 
     assert plan.route.nodes == [1, 2, 3]
@@ -187,9 +195,7 @@ def test_plan_route_reports_scene_without_candidates(network):
 def test_plan_route_rejects_unknown_scene(network):
     """知らない練習シーンは RouteRequestError になること。"""
     with pytest.raises(RouteRequestError, match="練習シーンの指定"):
-        plan_route(
-            network, SOUTH, EAST, alpha=2, scenes=["drift"], find_candidates=finder_returning({})
-        )
+        plan_route(network, SOUTH, EAST, alpha=2, scenes=["drift"], finder=FakeFinder({}))
 
 
 def test_plan_route_keeps_scene_that_fits_when_both_do_not(network):
@@ -205,7 +211,7 @@ def test_plan_route_keeps_scene_that_fits_when_both_do_not(network):
     plan = plan_route(
         network, SOUTH, EAST, alpha=2,
         scenes=["convenience", "turnaround"],
-        find_candidates=finder_returning({"convenience": [shop], "turnaround": [lot]}),
+        finder=FakeFinder({"convenience": [shop], "turnaround": [lot]}),
     )  # fmt: skip
 
     assert plan.stops == [shop]

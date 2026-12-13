@@ -22,7 +22,7 @@
 
 # contextlib.asynccontextmanager は「前処理 → yield → 後処理」の形の関数を作るデコレータ。
 # Ruby で言えば、ブロックを yield する前後に処理を書くメソッドに近い。
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from functools import cache
 
@@ -40,13 +40,13 @@ from saferoute.network import RoadNetwork, load_network
 from saferoute.routing import DEFAULT_ALPHA
 from saferoute.service import (
     MAX_ALPHA,
-    CandidateFinder,
     RouteRequestError,
     parse_latlon,
     plan_route,
     plan_to_geojson,
 )
-from saferoute.waypoints import find_candidates
+from saferoute.spot_store import DbCandidateFinder
+from saferoute.waypoints import CandidateFinder
 
 
 # lifespan：サーバーの起動時と終了時に1回だけ実行する処理。
@@ -80,18 +80,16 @@ def _engine() -> Engine:
 
 def get_candidate_finder(
     network: Annotated[RoadNetwork, Depends(get_network)],
-) -> CandidateFinder:
-    """練習シーンの候補を DB から集める関数を返す（Depends で get_route に渡す）。
+) -> Iterator[CandidateFinder]:
+    """練習シーンの候補を DB から集めるもの（DbCandidateFinder）を、get_route に渡す。
 
-    DB に接続するのは、練習シーンを指定して、この関数が実際に呼ばれたときだけ。
-    テストでは app.dependency_overrides で、手で作った候補を返す関数に差し替える。
+    yield を使う依存は「前処理 → yield で値を渡す → リクエストが終わったら後処理」になる。
+    ここでは with で開いた Session を、リクエストの終わりに閉じる。
+    Session は最初に SQL を実行するまで DB に接続しないので、練習シーンを指定しなければ接続しない。
+    テストでは app.dependency_overrides で、手で作った候補を返す偽物に差し替える。
     """
-
-    def find(kind: str, origin: tuple[float, float], destination: tuple[float, float]):
-        with Session(_engine()) as session:
-            return find_candidates(session, network.index, kind, origin, destination)
-
-    return find
+    with Session(_engine()) as session:
+        yield DbCandidateFinder(session, network.index)
 
 
 @app.get("/api/route")
@@ -125,7 +123,7 @@ def get_route(
             parse_latlon(destination),
             alpha,
             scenes=scene_list,
-            find_candidates=finder,
+            finder=finder,
         )
     except RouteRequestError as error:
         # 入力が原因のエラーは 400 にし、日本語のメッセージを {"detail": "..."} として返す。

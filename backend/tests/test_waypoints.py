@@ -5,7 +5,10 @@
 - どの組み合わせも届かないときは「なし」を返すこと
 - 寄り道が小さい候補を選び、その地点を通るルートを作ること（行って戻る道も含む）
 - 遠回りの予算を超える候補しかなければ、無理に寄らないこと
-- DB から候補を集めるとき、同じ交差点に寄る候補と、道路から遠い候補を除くこと
+- 候補地を交差点に対応づけるとき、同じ交差点に寄る候補と、道路から遠い候補を除くこと
+- 全部のシーンには寄れないとき、寄れるシーンだけに寄ること
+
+どれも DB を使わない（DB から読む部分は test_spot_store.py）。
 """
 
 import math
@@ -14,8 +17,14 @@ import networkx as nx
 import pytest
 
 from saferoute.routing import NodeIndex
-from saferoute.spots import PracticeSpot, save_spots
-from saferoute.waypoints import Candidate, best_order, choose_waypoints, find_candidates
+from saferoute.waypoints import (
+    Candidate,
+    NearbySpot,
+    best_order,
+    choose_waypoints,
+    pick_candidates,
+    plan_stops,
+)
 
 from conftest import CENTER, EAST
 
@@ -131,41 +140,82 @@ def test_choose_waypoints_skips_detour_over_budget(spur_graph):
 
 
 # ===========================================================================
-# find_candidates（DB から集める。Docker の DB が必要）
+# pick_candidates（候補地を交差点に対応づける）
 # ===========================================================================
 
 
-def spot(osm_id: int, lat: float, lon: float) -> PracticeSpot:
-    return PracticeSpot(
-        kind="convenience", osm_type="node", osm_id=osm_id, name=f"店{osm_id}",
-        lat=lat, lon=lon, area_m2=500.0, tags={},
-    )  # fmt: skip
+def nearby(spot_id: int, lat: float, lon: float) -> NearbySpot:
+    return NearbySpot(spot_id=spot_id, name=f"店{spot_id}", lat=lat, lon=lon, area_m2=500.0)
 
 
-@pytest.mark.db
-def test_find_candidates_orders_and_dedupes(session, area_graph):
-    """直線の寄り道が小さい順に並べ、同じ交差点の候補と、道路から遠い候補を除くこと。
+def test_pick_candidates_dedupes_and_skips_far_spots(area_graph):
+    """並び順を保ったまま、同じ交差点に寄る候補と、道路から遠い候補を除くこと。
 
-    area_graph の 1（南）→ 3（東）に対して（直線で 1→3 は約145m）:
-      店3 … 交差点 3 の 22m 北 → 寄り道（直線）約 +37m → 1番目
-      店1 … 十字路 2 の 11m 北 → 約 +71m → 2番目
-      店2 … 十字路 2 の 19m 西。店1 と同じ十字路 2 に寄ることになり、寄り道は大きい → 除く
+    DB から寄り道が小さい順に読んだ、という想定で並べて渡す:
+      店3 … 交差点 3 の 22m 北 → 残す（交差点 3）
+      店1 … 十字路 2 の 11m 北 → 残す（交差点 2）
+      店2 … 十字路 2 の 19m 西。店1 と同じ十字路 2 に寄ることになる → 除く
       店4 … どの交差点からも 1km 以上離れている → 除く
     """
-    save_spots(
-        session,
-        [
-            spot(1, CENTER[0] + 0.0001, CENTER[1]),
-            spot(2, CENTER[0], CENTER[1] - 0.0002),
-            spot(3, EAST[0] + 0.0002, EAST[1]),
-            spot(4, CENTER[0] + 0.01, CENTER[1] + 0.01),
-        ],
-    )
-    session.commit()
+    spots = [
+        nearby(3, EAST[0] + 0.0002, EAST[1]),
+        nearby(1, CENTER[0] + 0.0001, CENTER[1]),
+        nearby(2, CENTER[0], CENTER[1] - 0.0002),
+        nearby(4, CENTER[0] + 0.01, CENTER[1] + 0.01),
+    ]
 
-    found = find_candidates(
-        session, NodeIndex(area_graph), "convenience", origin=(33.584, 130.385), destination=EAST
-    )
+    found = pick_candidates(spots, NodeIndex(area_graph), "convenience")
 
     assert [c.name for c in found] == ["店3", "店1"]
     assert [c.node for c in found] == [3, 2]
+    assert {c.kind for c in found} == {"convenience"}
+
+
+def test_pick_candidates_stops_at_limit(area_graph):
+    """limit 件そろったら、残りの候補地は見ないこと。"""
+    spots = [nearby(3, *EAST), nearby(1, *CENTER)]
+
+    found = pick_candidates(spots, NodeIndex(area_graph), "convenience", limit=1)
+
+    assert [c.name for c in found] == ["店3"]
+
+
+# ===========================================================================
+# plan_stops（どのシーンにどう寄るか）
+# ===========================================================================
+
+
+def test_plan_stops_keeps_scene_that_fits(spur_graph):
+    """両方のシーンには予算内で寄れないとき、寄れる方（交差点 4）だけに寄ること。
+
+    方向転換の候補は 6（往復10km で予算を超える）、コンビニの候補は 4（往復100m）。
+    担保すること: 片方が無理なせいで、もう片方まで諦めないこと。
+    """
+    groups = {"turnaround": [candidate(6, "turnaround")], "convenience": [candidate(4)]}
+
+    result = plan_stops(spur_graph, 1, 3, groups, alpha=2)
+
+    assert result.chosen is not None
+    assert [c.node for c in result.chosen.stops] == [4]
+    assert result.unavailable == ["turnaround"]
+
+
+def test_plan_stops_reports_scenes_without_candidates_first(spur_graph):
+    """候補がないシーンは、探索せずに「寄れない」とし、ほかのシーンには寄ること。"""
+    groups = {"convenience": [candidate(4)], "turnaround": []}
+
+    result = plan_stops(spur_graph, 1, 3, groups, alpha=2)
+
+    assert result.chosen is not None
+    assert [c.node for c in result.chosen.stops] == [4]
+    assert result.unavailable == ["turnaround"]
+
+
+def test_plan_stops_returns_none_when_no_scene_fits(spur_graph):
+    """どのシーンにも寄れなければ、ルートは None で、全シーンが unavailable になること。"""
+    groups = {"convenience": [candidate(6)], "turnaround": []}
+
+    result = plan_stops(spur_graph, 1, 3, groups, alpha=2)
+
+    assert result.chosen is None
+    assert result.unavailable == ["turnaround", "convenience"]

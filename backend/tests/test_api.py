@@ -126,18 +126,19 @@ def test_get_area_returns_outline(client):
 
 
 def test_get_route_with_scene_returns_waypoints(client):
-    """scenes を指定すると、候補を集める関数が呼ばれ、経由地が waypoints に入ること。
+    """scenes を指定すると、候補を集めるもの（find）が呼ばれ、経由地が waypoints に入ること。
 
     DB の代わりに、交差点 4（北の行き止まり）にコンビニがあることにする関数に差し替える。
     1（南）→ 3（東）のルートは、4 に寄って戻ってから 3 へ向かう。
     """
     calls = []
 
-    def fake_finder(kind, origin, destination):
-        calls.append(kind)  # 呼ばれたシーンを記録しておく
-        return [Candidate(1, kind, "テストマート", 33.586, 130.385, 400.0, node=4)]
+    class FakeFinder:  # waypoints.CandidateFinder と同じ find を持つ偽物
+        def find(self, kind, origin, destination):
+            calls.append(kind)  # 呼ばれたシーンを記録しておく
+            return [Candidate(1, kind, "テストマート", 33.586, 130.385, 400.0, node=4)]
 
-    app.dependency_overrides[get_candidate_finder] = lambda: fake_finder
+    app.dependency_overrides[get_candidate_finder] = FakeFinder
 
     response = client.get(
         "/api/route",
@@ -158,7 +159,8 @@ def test_get_route_with_scene_returns_waypoints(client):
 
 def test_get_route_with_unknown_scene_is_400(client):
     """知らない練習シーンは 400 と日本語のメッセージになること。"""
-    app.dependency_overrides[get_candidate_finder] = lambda: lambda *args: []
+    # 知らないシーンは候補を集める前に弾くので、ここでは find を持たない値でよい
+    app.dependency_overrides[get_candidate_finder] = lambda: None
 
     response = client.get(
         "/api/route", params={"from": latlon(SOUTH), "to": latlon(EAST), "scenes": "drift"}
