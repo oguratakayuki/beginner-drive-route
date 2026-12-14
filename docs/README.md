@@ -55,6 +55,7 @@
 - [ステップ2：React + TypeScript による地図表示](design/step2.md)
 - [ステップ3（3a・県全域化 実装済み、3b 実装中）：地点の選択・交通事故データ・練習シーン](design/step3.md)
 - [ADR-001：backend のパッケージを core / infra / app / web の4層に分ける](design/adr-001-package-layout.md)
+- [ADR-002：クリーンアーキテクチャの要素は、必要になったときに足す（Next.js の BFF は今は入れない）](design/adr-002-architecture-growth.md)
 
 ## 表記のルール
 
