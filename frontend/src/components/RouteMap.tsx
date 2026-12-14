@@ -4,6 +4,7 @@
  */
 import L, { type LatLngBoundsExpression, type PathOptions } from 'leaflet'
 import { useEffect, useRef } from 'react'
+import type { PickTarget } from '../App'
 import {
   CircleMarker,
   GeoJSON,
@@ -33,16 +34,15 @@ type Props = {
   data: RouteData | null
   origin: LatLng
   destination: LatLng
-  onMoveOrigin: (point: LatLng) => void
-  onMoveDestination: (point: LatLng) => void
-  onClickMap: (point: LatLng) => void
+  editing: PickTarget | null // 編集モードで変えようとしている地点（null は見るだけ）
+  onPlace: (point: LatLng) => void // 編集モードで地点を置いた（クリック・ドラッグ）
   showBaseline: boolean
   selectedCaution: number | null // data.cautions.features の添字
   onSelectCaution: (index: number) => void
 }
 
-// 線やマーカーをクリックしたときに、地図そのもののクリック（地点を置く操作）まで
-// 伝わらないようにする。これがないと、区間の説明を見ようとしただけで出発地が動いてしまう。
+// 線やマーカーをクリックしたときに、地図そのもののクリック（編集モードで地点を置く操作）まで
+// 伝わらないようにする。これがないと、編集中に区間の説明を見ようとしただけで地点が動いてしまう。
 const NO_BUBBLE: PathOptions = { bubblingMouseEvents: false }
 
 // 対象エリアの枠の色（地図のタイルに埋もれないよう、濃いめの色にする）
@@ -64,9 +64,8 @@ export function RouteMap({
   data,
   origin,
   destination,
-  onMoveOrigin,
-  onMoveDestination,
-  onClickMap,
+  editing,
+  onPlace,
   showBaseline,
   selectedCaution,
   onSelectCaution,
@@ -141,10 +140,23 @@ export function RouteMap({
         <WaypointMarker key={`waypoint-${waypoint.properties.order}`} waypoint={waypoint} />
       ))}
 
-      <EndpointMarker position={origin} icon={ORIGIN_ICON} onMove={onMoveOrigin} />
-      <EndpointMarker position={destination} icon={DESTINATION_ICON} onMove={onMoveDestination} />
+      {/* ドラッグできるのは、編集モードで変えようとしている地点のマーカーだけ */}
+      <EndpointMarker
+        position={origin}
+        icon={ORIGIN_ICON}
+        draggable={editing === 'origin'}
+        onMove={onPlace}
+      />
+      <EndpointMarker
+        position={destination}
+        icon={DESTINATION_ICON}
+        draggable={editing === 'destination'}
+        onMove={onPlace}
+      />
 
-      <ClickToPlace onClick={onClickMap} />
+      {/* 編集モードのときだけ、地図のクリックで地点を置く */}
+      {editing && <ClickToPlace onClick={onPlace} />}
+      {editing && <EditingBanner target={editing} />}
       <FitBoundsControl bounds={bounds} fitOnFirstRoute={data !== null} />
       <FlyToCaution
         caution={data && selectedCaution !== null ? data.cautions.features[selectedCaution] : null}
@@ -255,21 +267,24 @@ function WaypointMarker({ waypoint }: { waypoint: Waypoint }) {
 }
 const DESTINATION_ICON = endpointIcon('到着', 'destination')
 
-/** ドラッグで動かせる地点のマーカー。離したときに新しい位置を App に伝える */
+/** 出発・到着のマーカー。draggable のときはドラッグでき、離したときに新しい位置を App に伝える */
 function EndpointMarker({
   position,
   icon,
+  draggable,
   onMove,
 }: {
   position: LatLng
   icon: L.DivIcon
+  draggable: boolean
   onMove: (point: LatLng) => void
 }) {
   return (
     <Marker
       position={position}
       icon={icon}
-      draggable
+      // react-leaflet は draggable が変わると、ドラッグの有効・無効を切り替えてくれる
+      draggable={draggable}
       eventHandlers={{
         dragend: (event) => {
           const { lat, lng } = (event.target as L.Marker).getLatLng()
@@ -280,12 +295,32 @@ function EndpointMarker({
   )
 }
 
-/** 地図のクリックを受け取る（描画するものは無い） */
+/** 地図のクリックを受け取る（描画するものは無い）。編集モードのときだけ置く */
 function ClickToPlace({ onClick }: { onClick: (point: LatLng) => void }) {
   useMapEvents({
     click: (event) => onClick(roundLatLng([event.latlng.lat, event.latlng.lng])),
   })
   return null
+}
+
+/**
+ * 編集モードのあいだ、地図の上に案内を出し、カーソルを十字にする。
+ * 「今クリックすると地点が動く」ことが、地図を見ているだけで分かるようにする。
+ */
+function EditingBanner({ target }: { target: PickTarget }) {
+  const map = useMap()
+  useEffect(() => {
+    const container = map.getContainer()
+    container.classList.add('editing')
+    // 後片付け：編集モードが終わったら（このコンポーネントが消えたら）、元のカーソルに戻す
+    return () => container.classList.remove('editing')
+  }, [map])
+  return (
+    <div className="editing-banner" role="status">
+      地図をクリックして<strong>{target === 'origin' ? '出発地' : '到着地'}</strong>
+      を置いてください（Esc でやめる）
+    </div>
+  )
 }
 
 /**

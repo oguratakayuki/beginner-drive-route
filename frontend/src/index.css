@@ -242,6 +242,25 @@ body,
   cursor: pointer;
 }
 
+/* 編集モード（#26）：地図のカーソルを十字にし、上に案内を出す */
+.leaflet-container.editing {
+  cursor: crosshair;
+}
+
+.editing-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000; /* Leaflet の地図・マーカーより手前に出す */
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: rgba(34, 34, 34, 0.85);
+  color: #fff;
+  font-size: 0.9rem;
+  pointer-events: none; /* 案内の上をクリックしても、下の地図に届くようにする */
+}
+
 .pick-buttons button.selected {
   border-color: #222;
   background: #222;

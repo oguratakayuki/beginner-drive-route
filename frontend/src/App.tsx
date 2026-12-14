@@ -2,14 +2,14 @@
  * アプリ全体。画面全体で共有する状態（地点・α・選択・表示切替）を持ち、ルートを API から取得する。
  * 子コンポーネントには props で渡し、データの流れを「App → 子」の一方向にする。
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RouteMap } from './components/RouteMap'
 import { SidePanel } from './components/SidePanel'
 import { type RouteData, useArea, useRoute } from './data'
 import type { LatLng } from './geo'
 import type { SceneKind } from './types'
 
-/** 地図のクリックでどちらの地点を置くか */
+/** 変える地点（編集モードで、地図のクリック・ドラッグで動かせる地点） */
 export type PickTarget = 'origin' | 'destination'
 
 const DEFAULT_ORIGIN: LatLng = [33.5806, 130.3776] // 六本松駅付近
@@ -20,7 +20,9 @@ export default function App() {
   const [origin, setOrigin] = useState<LatLng>(DEFAULT_ORIGIN)
   const [destination, setDestination] = useState<LatLng>(DEFAULT_DESTINATION)
   const [alpha, setAlpha] = useState(DEFAULT_ALPHA)
-  const [pickTarget, setPickTarget] = useState<PickTarget>('origin')
+  // 編集モード：変えようとしている地点。null のときは「見るだけ」で、地図をクリックしても地点は動かない
+  // （ポップアップを閉じる・地図を動かすつもりのクリックで、ルートが変わってしまわないように。#26）
+  const [editing, setEditing] = useState<PickTarget | null>(null)
   const [showBaseline, setShowBaseline] = useState(true)
   const [scenes, setScenes] = useState<SceneKind[]>([]) // 練習したいこと
   // 選択中の要注意ポイントは「どのルートの何番目か」で持つ。
@@ -32,15 +34,21 @@ export default function App() {
   const selectedCaution = data && selected?.data === data ? selected.index : null
   const selectCaution = (index: number) => data && setSelected({ data, index })
 
-  /** 地図のクリック：選択中の地点を置き、出発地を置いたら次は到着地を選ぶ状態にする */
+  /** 編集モードで地点を置く（クリックでもドラッグでも）。置いたら編集モードを終える */
   const placePoint = (point: LatLng) => {
-    if (pickTarget === 'origin') {
-      setOrigin(point)
-      setPickTarget('destination')
-    } else {
-      setDestination(point)
-    }
+    if (editing === 'origin') setOrigin(point)
+    if (editing === 'destination') setDestination(point)
+    setEditing(null)
   }
+
+  // 編集モードのあいだは、Esc キーでやめられるようにする
+  useEffect(() => {
+    if (!editing) return
+    const cancel = (event: KeyboardEvent) => event.key === 'Escape' && setEditing(null)
+    window.addEventListener('keydown', cancel)
+    // 後片付け：編集モードが終わったら（editing が変わったら）、キーの監視をやめる
+    return () => window.removeEventListener('keydown', cancel)
+  }, [editing])
 
   return (
     <div className="layout">
@@ -50,9 +58,8 @@ export default function App() {
           data={data}
           origin={origin}
           destination={destination}
-          onMoveOrigin={setOrigin}
-          onMoveDestination={setDestination}
-          onClickMap={placePoint}
+          editing={editing}
+          onPlace={placePoint}
           showBaseline={showBaseline}
           selectedCaution={selectedCaution}
           onSelectCaution={selectCaution}
@@ -62,8 +69,9 @@ export default function App() {
         data={data}
         loading={loading}
         error={error}
-        pickTarget={pickTarget}
-        onPickTarget={setPickTarget}
+        editing={editing}
+        // 同じボタンをもう一度押したら、編集モードをやめる
+        onEdit={(target) => setEditing(editing === target ? null : target)}
         alpha={alpha}
         onChangeAlpha={setAlpha}
         scenes={scenes}

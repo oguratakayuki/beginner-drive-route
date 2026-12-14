@@ -25,8 +25,8 @@ type Props = {
   data: RouteData | null
   loading: boolean
   error: string | null
-  pickTarget: PickTarget
-  onPickTarget: (target: PickTarget) => void
+  editing: PickTarget | null // 編集モードで変えようとしている地点（null は見るだけ）
+  onEdit: (target: PickTarget) => void
   alpha: number
   onChangeAlpha: (alpha: number) => void
   scenes: SceneKind[]
@@ -44,8 +44,8 @@ export function SidePanel({
   data,
   loading,
   error,
-  pickTarget,
-  onPickTarget,
+  editing,
+  onEdit,
   alpha,
   onChangeAlpha,
   scenes,
@@ -65,23 +65,29 @@ export function SidePanel({
       <p className="subtitle">福岡県全域</p>
 
       <section>
-        <h2>地点を選ぶ</h2>
-        <div className="pick-buttons" role="group" aria-label="地図のクリックで置く地点">
+        <h2>地点を変える</h2>
+        <div className="pick-buttons" role="group" aria-label="変える地点">
           {(['origin', 'destination'] as const).map((target) => (
             <button
               key={target}
               type="button"
-              className={target === pickTarget ? 'selected' : undefined}
-              aria-pressed={target === pickTarget}
-              onClick={() => onPickTarget(target)}
+              className={target === editing ? 'selected' : undefined}
+              aria-pressed={target === editing}
+              onClick={() => onEdit(target)}
             >
-              {PICK_LABEL[target]}
+              {target === editing ? 'やめる' : `${PICK_LABEL[target]}を変える`}
             </button>
           ))}
         </div>
         <p className="hint">
-          地図をクリックすると<strong>{PICK_LABEL[pickTarget]}</strong>
-          を置きます。置いた地点はドラッグでも動かせます（福岡県内。点線は県境）。
+          {editing ? (
+            <>
+              地図をクリックすると<strong>{PICK_LABEL[editing]}</strong>
+              を置きます。マーカーのドラッグでも動かせます（Esc でやめる）。
+            </>
+          ) : (
+            'ボタンを押してから、地図をクリックして地点を置きます（福岡県内。点線は県境）。'
+          )}
         </p>
 
         <label className="alpha">

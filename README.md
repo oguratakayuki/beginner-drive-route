@@ -7,7 +7,7 @@
 
 - `backend/` … Python：OSM 道路データ取得・リスクスコア算出・ルート探索・要注意ポイント・ルート API（FastAPI）
   - `src/saferoute/` は4層：`core/`（純粋な計算）・`infra/`（DB・OSM）・`app/`（処理の流れ）・`web/`（API・GeoJSON）。依存の向きは web → app → core ← infra で、テストで守っています（[ADR-001](docs/design/adr-001-package-layout.md)）
-- `frontend/` … React + TypeScript による地図 UI（地図をクリックして出発地・到着地を選ぶ）
+- `frontend/` … React + TypeScript による地図 UI（ボタンを押してから地図をクリックし、出発地・到着地を選ぶ）
 - `docs/` … ドキュメント（[目次](docs/README.md)：機能一覧・データフロー・ライブラリ・処理の流れ・数学・機能別の詳細・設計書）
 
 ## セットアップ（backend）
@@ -73,7 +73,7 @@ npm run dev     # http://localhost:5173 を開く
 ```
 
 画面からの `/api` へのリクエストは、Vite の proxy で backend（ポート 8000）へ転送されます。
-地図をクリックすると出発地・到着地を置けます（福岡県内。点線は県境）。
+「出発地を変える」「到着地を変える」を押してから地図をクリックすると、地点を置けます（福岡県内。点線は県境）。
 `--reload` はファイルを保存するたびに再起動し、そのたびに道路グラフを読み込み直します。
 
 ## データ出典

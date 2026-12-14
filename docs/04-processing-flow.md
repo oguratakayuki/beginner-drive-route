@@ -208,8 +208,8 @@ flowchart TD
     app --> panel["SidePanel<br/>地点の選択・α・比較表・一覧"]:::own
     map --> mc["MapContainer / TileLayer"]:::lib
     tiles[("OSM タイルサーバー")]:::io --> mc
-    map --> pl["Polyline（ルート・最短経路）<br/>CircleMarker（要注意）<br/>Marker（出発/到着・ドラッグ可）"]:::lib
-    map --> ev["ClickToPlace / FitBoundsControl / FlyToCaution"]:::own
+    map --> pl["Polyline（ルート・最短経路）<br/>CircleMarker（要注意）<br/>Marker（出発/到着・編集モードでドラッグ可）"]:::lib
+    map --> ev["ClickToPlace / EditingBanner / FitBoundsControl / FlyToCaution"]:::own
     map --> conv["toLatLng() / riskLevel()<br/>座標変換・色の決定"]:::own
 
     classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
@@ -217,7 +217,9 @@ flowchart TD
     classDef io fill:#fef3c7,stroke:#d97706,color:#78350f
 ```
 
-## frontend：地図をクリックして地点を置いたとき
+## frontend：地図をクリックして地点を置いたとき（編集モード）
+
+地点を置けるのは、パネルの「出発地を変える」「到着地を変える」を押したあと（編集モード）だけです。
 
 ```mermaid
 sequenceDiagram
@@ -228,10 +230,12 @@ sequenceDiagram
     participant H as useRoute（自作）
     participant B as backend API
 
+    U->>A: 「出発地を変える」を押す（SidePanel）
+    A->>A: setEditing('origin') → ClickToPlace・案内を描く
     U->>L: 地図をクリック
     L->>M: click イベント（緯度経度）
-    M->>A: onClickMap(丸めた緯度経度)
-    A->>A: setOrigin(地点)、setPickTarget('destination')
+    M->>A: onPlace(丸めた緯度経度)
+    A->>A: setOrigin(地点)、setEditing(null)（編集モードを終える）
     A->>H: 再描画（origin が変わった）
     H->>H: useEffect：前のリクエストを abort
     H->>B: GET /api/route?from=…&to=…&alpha=…&scenes=…

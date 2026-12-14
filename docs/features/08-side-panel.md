@@ -18,8 +18,8 @@
 │ 初心者ドライバー練習ルート      │
 │ 福岡県全域                        │
 ├─────────────────────────────┤
-│ 地点を選ぶ                     │
-│  [ 出発地 ] [■到着地■]         │  ← 地図のクリックで置く方
+│ 地点を変える                   │
+│  [出発地を変える] [■やめる■]   │  ← 押したときだけ地図のクリックで置ける
 │  リスク回避度 α = 2.0          │
 │  距離を優先 ──●── 安全を優先    │  ← 0〜5、0.5 刻み
 ├─────────────────────────────┤
@@ -63,7 +63,7 @@ export default function App() {
   const [origin, setOrigin] = useState<LatLng>(DEFAULT_ORIGIN)
   const [destination, setDestination] = useState<LatLng>(DEFAULT_DESTINATION)
   const [alpha, setAlpha] = useState(DEFAULT_ALPHA)
-  const [pickTarget, setPickTarget] = useState<PickTarget>('origin')
+  const [editing, setEditing] = useState<PickTarget | null>(null) // 編集モード（null は見るだけ）
   const [showBaseline, setShowBaseline] = useState(true)
   const [scenes, setScenes] = useState<SceneKind[]>([]) // 練習したいこと
   const [selected, setSelected] = useState<{ data: RouteData; index: number } | null>(null)
@@ -79,7 +79,7 @@ export default function App() {
 |---|---|
 | `origin`, `destination` | 地図（マーカー）、API のリクエスト |
 | `alpha` | パネル（スライダー）、API のリクエスト |
-| `pickTarget` | パネル（どちらのボタンが押されているか）、地図のクリックでどちらを置くか |
+| `editing` | パネル（どちらのボタンが押されているか）、地図（クリック・ドラッグでどちらを置くか、案内を出すか）。`null` のときは見るだけで、地点は動かない |
 | `showBaseline` | パネル（チェックボックス）、地図（最短経路を描くか） |
 | `selected` | パネル（一覧の強調）、地図（丸を大きくする・移動する） |
 
@@ -184,7 +184,7 @@ Playwright で実際にクリックして次を確認しました。
 - 一覧の項目をクリック → その項目が選択状態になり、地図がズーム18で移動する
 - 最短経路のチェックを外す → 灰色の線が 43本 → 0本、付け直すと 43本に戻る
 - α のスライダーを 0 にする → 距離の増加が「+0%」になる（ルートが最短経路と一致する）
-- 地図をクリックして出発地を置く → 「到着地」のボタンが押された状態に切り替わる
+- 「出発地を変える」を押して地図をクリック → 出発地が置かれ、ボタンが元に戻る（編集モードが終わる。#26）
 - エリア外を選ぶ → 赤い枠で理由が表示され、比較表と一覧が消える
 
 ## 既知の改善点
