@@ -87,6 +87,7 @@
 | **Vite** | 開発サーバーと本番ビルド |
 | **TypeScript** | 型チェック（`strict` 有効） |
 | **oxlint** | lint |
+| `node:test` | テスト（Node 標準。ライブラリは足していない。`npm test`） |
 | `@vitejs/plugin-react` | Vite で React（JSX）を扱う |
 
 ## 外部サービス

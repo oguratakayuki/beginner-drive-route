@@ -4,7 +4,7 @@
  */
 import L, { type LatLngBoundsExpression, type PathOptions } from 'leaflet'
 import { useEffect, useRef } from 'react'
-import type { PickTarget } from '../App'
+import type { DriveStatus, PickTarget } from '../App'
 import {
   CircleMarker,
   GeoJSON,
@@ -17,6 +17,7 @@ import {
   useMapEvents,
 } from 'react-leaflet'
 import type { AreaOutline, RouteData } from '../data'
+import type { TrackPoint } from '../drive'
 import { boundsOf, type LatLng, roundLatLng, toLatLng } from '../geo'
 import {
   accidentNote,
@@ -28,6 +29,7 @@ import {
   waypointTitle,
 } from '../risk'
 import type { Caution, RouteSegment, Step, Waypoint } from '../types'
+import { DriveLayer } from './DriveLayer'
 
 type Props = {
   area: AreaOutline | null // 対象エリアの境界線（取得できるまでは null）
@@ -40,6 +42,11 @@ type Props = {
   selectedCaution: number | null // data.cautions.features の添字
   onSelectCaution: (index: number) => void
   focusStep: Step | null // 案内リストで選んだ手順（地図をその地点へ移動する）
+  driveStatus: DriveStatus | null // 走行のデモ（null はデモをしていない）
+  driveRate: number
+  track: TrackPoint[]
+  onDriveStep: (index: number) => void
+  onDriveEnd: () => void
 }
 
 // 線やマーカーをクリックしたときに、地図そのもののクリック（編集モードで地点を置く操作）まで
@@ -71,6 +78,11 @@ export function RouteMap({
   selectedCaution,
   onSelectCaution,
   focusStep,
+  driveStatus,
+  driveRate,
+  track,
+  onDriveStep,
+  onDriveEnd,
 }: Props) {
   // 「全体を表示」の範囲：ルート・最短経路・出発地・到着地がすべて収まるようにする
   const routePoints = data
@@ -161,6 +173,17 @@ export function RouteMap({
       {editing && <EditingBanner target={editing} />}
       <FitBoundsControl bounds={bounds} fitOnFirstRoute={data !== null} />
       <FlyToStep step={focusStep} />
+      {data && driveStatus && track.length > 0 && (
+        <DriveLayer
+          track={track}
+          steps={data.steps}
+          cautions={data.cautions}
+          playing={driveStatus === 'playing'}
+          rate={driveRate}
+          onStep={onDriveStep}
+          onEnd={onDriveEnd}
+        />
+      )}
     </MapContainer>
   )
 }

@@ -428,3 +428,104 @@ body,
 .summary.skills thead th {
   white-space: nowrap;
 }
+
+/* --- 走行のデモ（#23） --- */
+.drive-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drive-controls button {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.drive-controls button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.drive-controls label {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 案内リストで、デモが次に案内する手順 */
+.step-list button.current {
+  border-color: #1f6feb;
+  box-shadow: inset 4px 0 0 #1f6feb;
+}
+
+/* 車のマーク（青い丸に白い矢印。矢印だけを進む向きに回す） */
+.car-icon {
+  box-sizing: border-box; /* 枠線を含めて 26px にし、マークの中心を道筋の上に合わせる */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #1f6feb;
+  color: #fff;
+  font-size: 14px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.car-arrow {
+  display: inline-block;
+  line-height: 1;
+}
+
+/* 地図の上の案内（次の手順と、そこまでの距離） */
+.drive-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000; /* Leaflet の地図・マーカーより手前に出す */
+  min-width: 320px;
+  max-width: 80%;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: rgba(34, 34, 34, 0.88);
+  color: #fff;
+  pointer-events: none; /* 案内の上をクリックしても、下の地図に届くようにする */
+}
+
+.drive-banner.caution {
+  background: rgba(123, 45, 142, 0.92); /* 要注意ポイントと同じ紫 */
+}
+
+.drive-next {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: 1.1rem;
+  font-weight: bold;
+}
+
+.drive-distance {
+  font-size: 1.3rem;
+}
+
+.drive-banner .road {
+  font-weight: normal;
+}
+
+.drive-message {
+  margin-top: 2px;
+  font-size: 0.9rem;
+}
+
+.drive-note {
+  margin-top: 4px;
+  font-size: 0.7rem;
+  opacity: 0.75;
+}

@@ -10,6 +10,13 @@
 - `frontend/` … React + TypeScript による地図 UI（ボタンを押してから地図をクリックし、出発地・到着地を選ぶ）
 - `docs/` … ドキュメント（[目次](docs/README.md)：機能一覧・データフロー・ライブラリ・処理の流れ・数学・機能別の詳細・設計書）
 
+## デモ
+
+![走行のデモ（説明用のアニメーション）](docs/images/demo-drive.webp)
+
+六本松→天神（コンビニに駐車）のルートを、地図の上で再生したところ（×20）。
+ルートの説明用のアニメーションで、実際の運転の映像ではありません（[機能18](docs/features/18-demo-drive.md)）。
+
 ## セットアップ（backend）
 
 [uv](https://docs.astral.sh/uv/) を使います。
@@ -42,7 +49,7 @@ push と PR のたびに [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 
 | ジョブ | 内容 |
 |---|---|
 | backend | `ruff check`・`ruff format --check`・`pytest`（PostGIS のサービスコンテナを立て、DB のテストも skip せずに実行） |
-| frontend | `npm run lint`（oxlint）・`npm run build`（型チェックとビルド） |
+| frontend | `npm run lint`（oxlint）・`npm test`（node:test）・`npm run build`（型チェックとビルド） |
 | api-types | backend の応答の型から OpenAPI と frontend の型を作り直し、コミットされたものと違えば失敗（作り直し忘れを防ぐ） |
 
 CI では環境変数 `REQUIRE_TEST_DB=1` を付けるので、DB に接続できないときは skip ではなく失敗になります。

@@ -1,9 +1,10 @@
 /**
  * サイドパネル。地点・α・練習シーンの選択、ルートの概要・立ち寄る場所・凡例・案内リストを表示する。
  */
-import type { PickTarget } from '../App'
-import { useEffect, useRef, useState } from 'react'
+import type { DriveStatus, PickTarget } from '../App'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { RouteData } from '../data'
+import { DRIVE_RATES } from '../drive'
 import {
   accidentNote,
   BASELINE_COLOR,
@@ -11,6 +12,7 @@ import {
   CAUTION_KIND_LABEL,
   RISK_LEVELS,
   SCENE_LABEL,
+  STEP_ICON,
   WAYPOINT_COLOR,
   waypointTitle,
 } from '../risk'
@@ -20,7 +22,6 @@ import type {
   RouteSummary,
   SceneKind,
   Step,
-  StepKind,
   WaypointCollection,
 } from '../types'
 
@@ -38,6 +39,12 @@ type Props = {
   onToggleBaseline: (show: boolean) => void
   selectedStep: number | null // 案内リストで選んでいる手順（data.steps の添字）
   onSelectStep: (index: number) => void
+  driveStatus: DriveStatus | null // 走行のデモ（null はデモをしていない）
+  onChangeDrive: (status: DriveStatus | null) => void
+  driveRate: number
+  onChangeDriveRate: (rate: number) => void
+  driveDuration: number // 走り終えるまでの時間（秒。早送りする前）
+  driveStep: number | null // デモで次に案内する手順（案内リストの行を強調する）
 }
 
 const PICK_LABEL: Record<PickTarget, string> = { origin: '出発地', destination: '到着地' }
@@ -57,6 +64,12 @@ export function SidePanel({
   onToggleBaseline,
   selectedStep,
   onSelectStep,
+  driveStatus,
+  onChangeDrive,
+  driveRate,
+  onChangeDriveRate,
+  driveDuration,
+  driveStep,
 }: Props) {
   /** チェックボックスの切り替え。並び順は SCENE_KINDS の順にそろえる（URL が毎回同じになるように） */
   const toggleScene = (kind: SceneKind, checked: boolean) =>
@@ -146,6 +159,16 @@ export function SidePanel({
           onToggleBaseline={onToggleBaseline}
           selectedStep={selectedStep}
           onSelectStep={onSelectStep}
+          drive={
+            <DriveControls
+              status={driveStatus}
+              onChange={onChangeDrive}
+              rate={driveRate}
+              onChangeRate={onChangeDriveRate}
+              duration={driveDuration}
+            />
+          }
+          driveStep={driveStep}
         />
       )}
 
@@ -179,6 +202,8 @@ function RouteDetails({
   onToggleBaseline,
   selectedStep,
   onSelectStep,
+  drive,
+  driveStep,
 }: {
   summary: RouteSummary
   baselineSummary: RouteSummary
@@ -189,6 +214,8 @@ function RouteDetails({
   onToggleBaseline: (show: boolean) => void
   selectedStep: number | null
   onSelectStep: (index: number) => void
+  drive: ReactNode // 走行のデモの操作（案内リストのすぐ上に置く）
+  driveStep: number | null
 }) {
   const detour = summary.length_m / baselineSummary.length_m - 1
 
@@ -284,27 +311,17 @@ function RouteDetails({
         </ul>
       </section>
 
+      {drive}
+
       <Steps
         steps={steps}
         cautions={cautions}
         selectedStep={selectedStep}
         onSelectStep={onSelectStep}
+        currentStep={driveStep}
       />
     </>
   )
-}
-
-// 手順の種類ごとの印（矢印など）。文字なので、画像を用意しなくてよい
-const STEP_ICON: Record<StepKind, string> = {
-  start: '●',
-  right_turn_signal: '↱',
-  right_turn: '↱',
-  left_turn: '↰',
-  merge: '⤴',
-  curve: '↪',
-  straight: '↑',
-  stop: 'P',
-  arrive: '◎',
 }
 
 /**
@@ -317,20 +334,24 @@ function Steps({
   cautions,
   selectedStep,
   onSelectStep,
+  currentStep,
 }: {
   steps: Step[]
   cautions: CautionCollection
   selectedStep: number | null
   onSelectStep: (index: number) => void
+  currentStep: number | null // 走行のデモで次に案内する手順
 }) {
   // 「要注意だけ表示」のチェック。このリストの中だけで使う状態なので、App ではなくここに持つ
   const [cautionOnly, setCautionOnly] = useState(false)
   // 地図の紫の丸をクリックして手順が選ばれたとき、その行がパネルの外にあっても見えるようにする
   const list = useRef<HTMLOListElement>(null)
+  // 走行のデモで次の手順が変わったときも、その行が見えるようにする（デモ中はそちらを優先）
   useEffect(() => {
+    const row = list.current?.querySelector('button.current') ?? list.current?.querySelector('button.selected')
     // block: 'nearest'：すでに見えていれば動かさない（行をクリックしたときに画面が跳ねない）
-    list.current?.querySelector('button.selected')?.scrollIntoView({ block: 'nearest' })
-  }, [selectedStep])
+    row?.scrollIntoView({ block: 'nearest' })
+  }, [selectedStep, currentStep])
   // 添字（i）は data.steps の番号のまま使うので、絞り込む前に組にしておく
   const rows = steps
     .map((step, i) => ({ step, i }))
@@ -360,7 +381,7 @@ function Steps({
               )}
               <button
                 type="button"
-                className={[caution && 'caution', i === selectedStep && 'selected']
+                className={[caution && 'caution', i === selectedStep && 'selected', i === currentStep && 'current']
                   .filter(Boolean)
                   .join(' ')}
                 onClick={() => onSelectStep(i)}
@@ -430,6 +451,59 @@ function Skills({ route, baseline }: { route: RouteSummary; baseline: RouteSumma
       </table>
       <p className="note">
         回数はルートの形から数えた目安です（車線変更ができる区間：片側2車線以上が300m以上続く区間）。
+      </p>
+    </section>
+  )
+}
+
+/**
+ * 走行のデモの操作（#23）。再生・一時停止・停止・早送りの倍率。
+ * 実際の運転の映像ではないことを、ここと地図の上の両方に書いておく。
+ */
+function DriveControls({
+  status,
+  onChange,
+  rate,
+  onChangeRate,
+  duration,
+}: {
+  status: DriveStatus | null
+  onChange: (status: DriveStatus | null) => void
+  rate: number
+  onChangeRate: (rate: number) => void
+  duration: number
+}) {
+  const playLabel = status === 'paused' ? '続きから再生' : status === 'ended' ? 'もう一度再生' : '再生'
+  return (
+    <section>
+      <h2>走行のデモ</h2>
+      <div className="drive-controls">
+        {status === 'playing' ? (
+          <button type="button" onClick={() => onChange('paused')}>
+            ⏸ 一時停止
+          </button>
+        ) : (
+          <button type="button" onClick={() => onChange('playing')}>
+            ▶ {playLabel}
+          </button>
+        )}
+        <button type="button" disabled={status === null} onClick={() => onChange(null)}>
+          ■ 停止
+        </button>
+        <label>
+          速さ
+          <select value={rate} onChange={(e) => onChangeRate(Number(e.target.value))}>
+            {DRIVE_RATES.map((r) => (
+              <option key={r} value={r}>
+                ×{r}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="note">
+        ルートの説明用のアニメーションです（実際の運転の映像ではありません）。道路の種別ごとの目安の速さ（住宅街の道
+        30km/h、幹線 50km/h など）で走った時間を、×{rate} で早送りします（約{Math.round(duration / rate)}秒）。
       </p>
     </section>
   )

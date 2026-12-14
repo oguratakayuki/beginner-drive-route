@@ -2,7 +2,7 @@
  * リスク値の見せ方（色・ラベル）。地図と凡例で同じ定義を使う。
  * しきい値は backend の HIGH_RISK_THRESHOLD（0.7）と preview.geojson の色分けに合わせている。
  */
-import type { CautionKind, CautionProps, SceneKind, WaypointProps } from './types'
+import type { CautionKind, CautionProps, SceneKind, StepKind, WaypointProps } from './types'
 
 export type RiskLevel = {
   min: number // この値以上ならこのレベル
@@ -53,4 +53,17 @@ export const SCENE_LABEL: Record<SceneKind, string> = {
 export function waypointTitle(props: WaypointProps): string {
   if (props.name) return props.name
   return props.area_m2 ? `駐車場（約${props.area_m2.toLocaleString()}m²）` : '駐車場'
+}
+
+// 案内の手順の種類ごとの印（矢印など）。案内リストと、走行のデモの案内で共通。文字なので画像を用意しなくてよい
+export const STEP_ICON: Record<StepKind, string> = {
+  start: '●',
+  right_turn_signal: '↱',
+  right_turn: '↱',
+  left_turn: '↰',
+  merge: '⤴',
+  curve: '↪',
+  straight: '↑',
+  stop: 'P',
+  arrive: '◎',
 }

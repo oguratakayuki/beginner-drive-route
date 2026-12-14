@@ -66,6 +66,8 @@ jobs:
         run: npm ci
       - name: oxlint
         run: npm run lint
+      - name: テスト（node:test）
+        run: npm test
       - name: 型チェックとビルド
         run: npm run build
 
