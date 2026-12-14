@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Get Route
-         * @description ルート・比較用の最短経路・要注意ポイント・経由地を、GeoJSON 4つにまとめて返す。
+         * @description ルート・比較用の最短経路・要注意ポイント・経由地（GeoJSON 4つ）と、案内リストを返す。
          *
          *     `def`（async なし）で書いているので、FastAPI は別スレッドで実行する。
          *     経路探索は CPU を使う同期処理なので、この方がサーバー全体を止めずに済む。
@@ -193,6 +193,8 @@ export interface components {
             baseline: components["schemas"]["RouteCollection"];
             cautions: components["schemas"]["CautionCollection"];
             waypoints: components["schemas"]["WaypointCollection"];
+            /** Steps */
+            steps: components["schemas"]["Step"][];
         };
         /** RouteSegment */
         RouteSegment: {
@@ -256,6 +258,31 @@ export interface components {
             label: string;
             /** Count */
             count: number;
+        };
+        /**
+         * Step
+         * @description 案内の手順1つ（出発・右左折・合流・要注意・立ち寄る場所・到着）。
+         */
+        Step: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "start" | "right_turn_signal" | "right_turn" | "left_turn" | "merge" | "curve" | "straight" | "stop" | "arrive";
+            /** Label */
+            label: string;
+            /** Distance M */
+            distance_m: number;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Road */
+            road: string | null;
+            /** Caution Index */
+            caution_index: number | null;
+            /** Stop Order */
+            stop_order: number | null;
         };
         /** ValidationError */
         ValidationError: {

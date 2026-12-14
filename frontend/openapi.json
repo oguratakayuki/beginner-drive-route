@@ -8,7 +8,7 @@
     "/api/route": {
       "get": {
         "summary": "Get Route",
-        "description": "ルート・比較用の最短経路・要注意ポイント・経由地を、GeoJSON 4つにまとめて返す。\n\n`def`（async なし）で書いているので、FastAPI は別スレッドで実行する。\n経路探索は CPU を使う同期処理なので、この方がサーバー全体を止めずに済む。\nグラフは読むだけで書き換えないので、複数のリクエストから同時に使っても安全。",
+        "description": "ルート・比較用の最短経路・要注意ポイント・経由地（GeoJSON 4つ）と、案内リストを返す。\n\n`def`（async なし）で書いているので、FastAPI は別スレッドで実行する。\n経路探索は CPU を使う同期処理なので、この方がサーバー全体を止めずに済む。\nグラフは読むだけで書き換えないので、複数のリクエストから同時に使っても安全。",
         "operationId": "get_route_api_route_get",
         "parameters": [
           {
@@ -480,6 +480,13 @@
           },
           "waypoints": {
             "$ref": "#/components/schemas/WaypointCollection"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array",
+            "title": "Steps"
           }
         },
         "type": "object",
@@ -487,7 +494,8 @@
           "route",
           "baseline",
           "cautions",
-          "waypoints"
+          "waypoints",
+          "steps"
         ],
         "title": "RouteResponse",
         "description": "GET /api/route の応答。"
@@ -648,6 +656,87 @@
         ],
         "title": "SkillCount",
         "description": "練習できる動作1種類と回数（core/practice.py の SKILLS）。"
+      },
+      "Step": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "start",
+              "right_turn_signal",
+              "right_turn",
+              "left_turn",
+              "merge",
+              "curve",
+              "straight",
+              "stop",
+              "arrive"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "distance_m": {
+            "type": "integer",
+            "title": "Distance M"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "road": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Road"
+          },
+          "caution_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caution Index"
+          },
+          "stop_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "distance_m",
+          "lat",
+          "lon",
+          "road",
+          "caution_index",
+          "stop_order"
+        ],
+        "title": "Step",
+        "description": "案内の手順1つ（出発・右左折・合流・要注意・立ち寄る場所・到着）。"
       },
       "ValidationError": {
         "properties": {

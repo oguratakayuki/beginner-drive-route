@@ -139,8 +139,8 @@ def get_route(
     scenes: Annotated[
         str, Query(description="練習シーン（カンマ区切り）: convenience, turnaround")
     ] = "",
-) -> dict[str, GeoJSON]:
-    """ルート・比較用の最短経路・要注意ポイント・経由地を、GeoJSON 4つにまとめて返す。
+) -> dict[str, Any]:
+    """ルート・比較用の最短経路・要注意ポイント・経由地（GeoJSON 4つ）と、案内リストを返す。
 
     `def`（async なし）で書いているので、FastAPI は別スレッドで実行する。
     経路探索は CPU を使う同期処理なので、この方がサーバー全体を止めずに済む。

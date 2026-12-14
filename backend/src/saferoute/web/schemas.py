@@ -168,6 +168,39 @@ class WaypointCollection(BaseModel):
 
 
 # ===========================================================================
+# 案内リスト（steps）
+# ===========================================================================
+
+# 手順の種類（core/guidance.py の STEP_LABELS のキー。テストで一致を確かめる）
+StepKind = Literal[
+    "start",
+    "right_turn_signal",
+    "right_turn",
+    "left_turn",
+    "merge",
+    "curve",
+    "straight",
+    "stop",
+    "arrive",
+]
+
+
+class Step(BaseModel):
+    """案内の手順1つ（出発・右左折・合流・要注意・立ち寄る場所・到着）。"""
+
+    kind: StepKind
+    # 画面に出す日本語（例: "信号のある交差点で右折"、"コンビニに駐車：ファミリーマート"）
+    label: str
+    distance_m: int  # ひとつ前の手順から、この手順までの距離（直進の部分をまとめたもの）
+    lat: float
+    lon: float
+    road: str | None  # 曲がった先の道路の名前（OSM に名前がない道は null）
+    # 要注意ポイント（cautions.features）の何番目か。要注意でなければ null
+    caution_index: int | None
+    stop_order: int | None  # 立ち寄る場所（waypoints の order）。立ち寄りでなければ null
+
+
+# ===========================================================================
 # エンドポイントの応答
 # ===========================================================================
 
@@ -179,6 +212,7 @@ class RouteResponse(BaseModel):
     baseline: RouteCollection  # 比較用の最短経路
     cautions: CautionCollection  # ルート上の要注意ポイント
     waypoints: WaypointCollection  # 立ち寄る順の経由地（練習シーンを選ばなければ空）
+    steps: list[Step]  # 案内リスト（出発から到着まで）
 
 
 class AreaOutline(BaseModel):

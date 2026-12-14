@@ -1,7 +1,8 @@
 /**
- * サイドパネル。地点・α・練習シーンの選択、ルートの概要・立ち寄る場所・凡例・要注意ポイント一覧を表示する。
+ * サイドパネル。地点・α・練習シーンの選択、ルートの概要・立ち寄る場所・凡例・案内リストを表示する。
  */
 import type { PickTarget } from '../App'
+import { useEffect, useRef, useState } from 'react'
 import type { RouteData } from '../data'
 import {
   accidentNote,
@@ -18,6 +19,8 @@ import type {
   CautionCollection,
   RouteSummary,
   SceneKind,
+  Step,
+  StepKind,
   WaypointCollection,
 } from '../types'
 
@@ -33,8 +36,8 @@ type Props = {
   onChangeScenes: (scenes: SceneKind[]) => void
   showBaseline: boolean
   onToggleBaseline: (show: boolean) => void
-  selectedCaution: number | null
-  onSelectCaution: (index: number) => void
+  selectedStep: number | null // 案内リストで選んでいる手順（data.steps の添字）
+  onSelectStep: (index: number) => void
 }
 
 const PICK_LABEL: Record<PickTarget, string> = { origin: '出発地', destination: '到着地' }
@@ -52,8 +55,8 @@ export function SidePanel({
   onChangeScenes,
   showBaseline,
   onToggleBaseline,
-  selectedCaution,
-  onSelectCaution,
+  selectedStep,
+  onSelectStep,
 }: Props) {
   /** チェックボックスの切り替え。並び順は SCENE_KINDS の順にそろえる（URL が毎回同じになるように） */
   const toggleScene = (kind: SceneKind, checked: boolean) =>
@@ -138,10 +141,11 @@ export function SidePanel({
           baselineSummary={data.baseline.metadata}
           cautions={data.cautions}
           waypoints={data.waypoints}
+          steps={data.steps}
           showBaseline={showBaseline}
           onToggleBaseline={onToggleBaseline}
-          selectedCaution={selectedCaution}
-          onSelectCaution={onSelectCaution}
+          selectedStep={selectedStep}
+          onSelectStep={onSelectStep}
         />
       )}
 
@@ -164,25 +168,27 @@ export function SidePanel({
   )
 }
 
-/** ルートを取得できたときに表示する部分（概要・凡例・要注意ポイント） */
+/** ルートを取得できたときに表示する部分（概要・凡例・案内リスト） */
 function RouteDetails({
   summary,
   baselineSummary,
   cautions,
   waypoints,
+  steps,
   showBaseline,
   onToggleBaseline,
-  selectedCaution,
-  onSelectCaution,
+  selectedStep,
+  onSelectStep,
 }: {
   summary: RouteSummary
   baselineSummary: RouteSummary
   cautions: CautionCollection
   waypoints: WaypointCollection
+  steps: Step[]
   showBaseline: boolean
   onToggleBaseline: (show: boolean) => void
-  selectedCaution: number | null
-  onSelectCaution: (index: number) => void
+  selectedStep: number | null
+  onSelectStep: (index: number) => void
 }) {
   const detour = summary.length_m / baselineSummary.length_m - 1
 
@@ -278,31 +284,111 @@ function RouteDetails({
         </ul>
       </section>
 
-      <section>
-        <h2>要注意ポイント（{cautions.features.length}）</h2>
-        <ol className="caution-list">
-          {cautions.features.map((caution, i) => (
+      <Steps
+        steps={steps}
+        cautions={cautions}
+        selectedStep={selectedStep}
+        onSelectStep={onSelectStep}
+      />
+    </>
+  )
+}
+
+// 手順の種類ごとの印（矢印など）。文字なので、画像を用意しなくてよい
+const STEP_ICON: Record<StepKind, string> = {
+  start: '●',
+  right_turn_signal: '↱',
+  right_turn: '↱',
+  left_turn: '↰',
+  merge: '⤴',
+  curve: '↪',
+  straight: '↑',
+  stop: 'P',
+  arrive: '◎',
+}
+
+/**
+ * ルートの案内リスト（#27）。出発から到着までの手順を順に並べ、手順の間に距離を出す。
+ * 要注意ポイントの手順は紫で強調し、種別と説明を下に出す（以前の「要注意ポイント」の一覧を統合）。
+ * どの行もクリックすると、地図がその地点へ移動する。
+ */
+function Steps({
+  steps,
+  cautions,
+  selectedStep,
+  onSelectStep,
+}: {
+  steps: Step[]
+  cautions: CautionCollection
+  selectedStep: number | null
+  onSelectStep: (index: number) => void
+}) {
+  // 「要注意だけ表示」のチェック。このリストの中だけで使う状態なので、App ではなくここに持つ
+  const [cautionOnly, setCautionOnly] = useState(false)
+  // 地図の紫の丸をクリックして手順が選ばれたとき、その行がパネルの外にあっても見えるようにする
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    // block: 'nearest'：すでに見えていれば動かさない（行をクリックしたときに画面が跳ねない）
+    list.current?.querySelector('button.selected')?.scrollIntoView({ block: 'nearest' })
+  }, [selectedStep])
+  // 添字（i）は data.steps の番号のまま使うので、絞り込む前に組にしておく
+  const rows = steps
+    .map((step, i) => ({ step, i }))
+    .filter(({ step }) => !cautionOnly || step.caution_index !== null)
+
+  return (
+    <section>
+      <h2>
+        ルートの案内（{steps.length}）<span className="count-note">要注意 {cautions.features.length}</span>
+      </h2>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={cautionOnly}
+          onChange={(e) => setCautionOnly(e.target.checked)}
+        />
+        要注意だけ表示
+      </label>
+      <ol className="step-list" ref={list}>
+        {rows.map(({ step, i }) => {
+          const caution = step.caution_index !== null ? cautions.features[step.caution_index] : null
+          return (
             <li key={i}>
+              {/* 前の手順からの距離（直進の部分）。絞り込み中は前後がつながらないので出さない */}
+              {!cautionOnly && step.distance_m > 0 && (
+                <span className="step-distance">{formatMeters(step.distance_m)}</span>
+              )}
               <button
                 type="button"
-                className={i === selectedCaution ? 'selected' : undefined}
-                onClick={() => onSelectCaution(i)}
+                className={[caution && 'caution', i === selectedStep && 'selected']
+                  .filter(Boolean)
+                  .join(' ')}
+                onClick={() => onSelectStep(i)}
               >
-                <span className="kinds">
-                  {caution.properties.kinds.map((kind) => CAUTION_KIND_LABEL[kind]).join('・')}
+                <span className="step-title">
+                  <span className="step-icon" aria-hidden="true">
+                    {STEP_ICON[step.kind]}
+                  </span>
+                  {step.label}
+                  {step.road && <span className="road"> → {step.road}</span>}
+                  {caution && (
+                    <span className="kinds">
+                      {caution.properties.kinds.map((kind) => CAUTION_KIND_LABEL[kind]).join('・')}
+                    </span>
+                  )}
                 </span>
-                {caution.properties.messages.map((message) => (
+                {caution?.properties.messages.map((message) => (
                   <span key={message} className="message">
                     {message}
                   </span>
                 ))}
-                <AccidentNote caution={caution} />
+                {caution && <AccidentNote caution={caution} />}
               </button>
             </li>
-          ))}
-        </ol>
-      </section>
-    </>
+          )
+        })}
+      </ol>
+    </section>
   )
 }
 
@@ -377,6 +463,10 @@ function Waypoints({ waypoints }: { waypoints: WaypointCollection }) {
 function AccidentNote({ caution }: { caution: Caution }) {
   const note = accidentNote(caution.properties)
   return note && <span className="message">{note}</span>
+}
+
+function formatMeters(meters: number): string {
+  return meters >= 1000 ? formatKm(meters) : `${meters}m`
 }
 
 function formatKm(meters: number): string {

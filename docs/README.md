@@ -48,6 +48,7 @@
 | 14 | [練習シーンの候補地](features/14-practice-spots.md) | backend |
 | 15 | [経由地の選択（練習シーン）](features/15-waypoints.md) | backend・frontend |
 | 16 | [このルートで練習できること](features/16-practice-skills.md) | backend・frontend |
+| 17 | [ルートの案内リスト](features/17-route-steps.md) | backend・frontend |
 
 ## 設計書（design/）
 

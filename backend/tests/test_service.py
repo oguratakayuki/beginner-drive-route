@@ -88,8 +88,9 @@ def test_plan_route_counts_skills_for_route_and_baseline(network):
     assert {s.kind: s.count for s in plan.baseline_skills} == {"right_turn": 1, "merge": 1}
 
 
-def test_plan_to_geojson_has_four_layers(network):
-    """frontend が読む4つの GeoJSON（route / baseline / cautions / waypoints）がそろうこと。
+def test_plan_to_geojson_has_four_layers_and_steps(network):
+    """frontend が読む4つの GeoJSON（route / baseline / cautions / waypoints）と、
+    案内リスト（steps）がそろうこと。
 
     キーの名前は frontend の data.ts が前提にしているので、変えると画面が壊れる。
     """
@@ -98,7 +99,7 @@ def test_plan_to_geojson_has_four_layers(network):
 
     # 辞書のキーを set（集合）にして比べると、順番に関係なく
     # 「キーの過不足がないこと」を確かめられる。
-    assert set(data) == {"route", "baseline", "cautions", "waypoints"}
+    assert set(data) == {"route", "baseline", "cautions", "waypoints", "steps"}
     assert data["route"]["metadata"]["alpha"] == 2
     assert data["cautions"]["features"][0]["properties"]["layer"] == "caution.turn"
 

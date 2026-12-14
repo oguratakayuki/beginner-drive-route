@@ -25,14 +25,23 @@ export default function App() {
   const [editing, setEditing] = useState<PickTarget | null>(null)
   const [showBaseline, setShowBaseline] = useState(true)
   const [scenes, setScenes] = useState<SceneKind[]>([]) // 練習したいこと
-  // 選択中の要注意ポイントは「どのルートの何番目か」で持つ。
+  // 選択中の案内の手順は「どのルートの何番目か」で持つ。
   // ルートを取り直すと番号の意味が変わるので、別のルートの選択は無効として扱う。
-  const [selected, setSelected] = useState<{ data: RouteData; index: number } | null>(null)
+  const [selected, setSelected] = useState<{ data: RouteData; step: number } | null>(null)
 
   const area = useArea()
   const { data, loading, error } = useRoute({ origin, destination, alpha, scenes })
-  const selectedCaution = data && selected?.data === data ? selected.index : null
-  const selectCaution = (index: number) => data && setSelected({ data, index })
+  const selectedStep = data && selected?.data === data ? selected.step : null
+  // 選んだ手順が要注意ポイントなら、地図の紫の丸も大きくする
+  const selectedCaution =
+    data && selectedStep !== null ? (data.steps[selectedStep]?.caution_index ?? null) : null
+  const selectStep = (step: number) => data && setSelected({ data, step })
+  /** 地図の紫の丸をクリック：その要注意ポイントに当たる手順を選ぶ（案内の行も強調される） */
+  const selectCaution = (index: number) => {
+    // findIndex は条件に合う最初の要素の番号（なければ -1。Ruby の find_index）
+    const step = data?.steps.findIndex((s) => s.caution_index === index) ?? -1
+    if (step >= 0) selectStep(step)
+  }
 
   /** 編集モードで地点を置く（クリックでもドラッグでも）。置いたら編集モードを終える */
   const placePoint = (point: LatLng) => {
@@ -63,6 +72,7 @@ export default function App() {
           showBaseline={showBaseline}
           selectedCaution={selectedCaution}
           onSelectCaution={selectCaution}
+          focusStep={data && selectedStep !== null ? data.steps[selectedStep] : null}
         />
       </main>
       <SidePanel
@@ -78,8 +88,8 @@ export default function App() {
         onChangeScenes={setScenes}
         showBaseline={showBaseline}
         onToggleBaseline={setShowBaseline}
-        selectedCaution={selectedCaution}
-        onSelectCaution={selectCaution}
+        selectedStep={selectedStep}
+        onSelectStep={selectStep}
       />
     </div>
   )

@@ -44,8 +44,8 @@ flowchart LR
 | 5 | [GeoJSON 出力](features/05-export.md) | ルート・最短経路・要注意ポイントを GeoJSON にする（API の応答、またはファイル） | `Route`, `Caution` → GeoJSON | `export.py`, `scripts/run_route.py` |
 | 6 | [データ読み込み](features/06-data-loading.md) | 地点・α が変わるたびに API からルートを取り直す。古いリクエストは中止する | 地点・α → `RouteState` | `data.ts`, `types.ts`（型は backend から自動生成） |
 | 7 | [地図表示](features/07-map.md) | ルートをリスクで色分けし、最短経路・要注意ポイント・出発/到着を描く。「出発地／到着地を変える」を押したときだけ、クリックで地点を置き、ドラッグで動かす（編集モード）。「全体を表示」ボタン | `RouteData` → 地図 | `components/RouteMap.tsx`, `geo.ts`, `risk.ts` |
-| 8 | [サイドパネル](features/08-side-panel.md) | 地点の選択・α のスライダー・最短経路との比較表・凡例・要注意ポイント一覧（クリックで地図移動） | `RouteState` → パネル | `components/SidePanel.tsx`, `App.tsx` |
-| 9 | [ルート API](features/09-api.md) | `GET /api/route` で地点と α を受け取り、機能3〜5をその場で実行して返す。入力の誤りは日本語の理由付きで 400 | 地点・α → GeoJSON 4つ | `api.py`, `schemas.py`, `service.py`, `network.py` |
+| 8 | [サイドパネル](features/08-side-panel.md) | 地点の選択・α のスライダー・最短経路との比較表・凡例・ルートの案内（クリックで地図移動。[機能17](features/17-route-steps.md)） | `RouteState` → パネル | `components/SidePanel.tsx`, `App.tsx` |
+| 9 | [ルート API](features/09-api.md) | `GET /api/route` で地点と α を受け取り、機能3〜5をその場で実行して返す。入力の誤りは日本語の理由付きで 400 | 地点・α → GeoJSON 4つと案内リスト | `api.py`, `schemas.py`, `service.py`, `network.py` |
 | 10 | [データベースと開発環境](features/10-database.md) | Docker Compose で DB（PostgreSQL + PostGIS）と backend を起動する。テーブルは Alembic のマイグレーションで作る。記録・集計するデータ（事故データなど）の置き場所 | `DATABASE_URL` → テーブル `accidents` | `compose.yaml`, `db.py`, `migrations/` |
 | 11 | [交通事故データの取り込み](features/11-accident-import.md) | 警察庁のオープンデータ（2019〜2025年）から福岡県の事故を読み取り、度分秒を10進数にして DB に保存する（144,368件）。取り込み直しても重複しない | CSV → `accidents` | `accidents.py`, `accident_store.py`, `scripts/import_accidents.py` |
 | 12 | [事故の道路への割り当て](features/12-accident-assignment.md) | 道路グラフの写しを DB に置き、事故を PostGIS の最近傍検索で最寄りの交差点（30m・交差点付近は60m 以内）か道路区間（30m 以内）に割り当てる | `accidents` ＋ グラフ → `accident_assignments` | `road_store.py`, `scripts/assign_accidents.py` |
@@ -53,6 +53,7 @@ flowchart LR
 | 14 | [練習シーンの候補地](features/14-practice-spots.md) | OSM から駐車場のあるコンビニ（366件）と、方向転換できる広い駐車場（2,359件）を集める | Overpass API → `practice_spots` | `spots.py`, `fetch.py`, `spot_store.py`, `scripts/fetch_spots.py` |
 | 15 | [経由地の選択（練習シーン）](features/15-waypoints.md) | 出発地・到着地の近くの候補地から、総コストが最小になる経由地の組み合わせと順番を選び、それを通るルートを作る | 出発地・到着地・シーン → `StopPlan`（`WaypointRoute`）。API の `scenes` と画面の「練習したいこと」 | `waypoints.py`, `spot_store.py`, `service.py`, `api.py`, `SidePanel.tsx`, `RouteMap.tsx` |
 | 16 | [このルートで練習できること](features/16-practice-skills.md) | ルートに含まれる右折（信号あり・なし）・左折・合流・車線変更ができる区間を数え、最短経路と並べて表示する | ルート → `SkillCount` の一覧（`metadata.skills`） | `practice.py`, `export.py`, `SidePanel.tsx` |
+| 17 | [ルートの案内リスト](features/17-route-steps.md) | ルートを「出発 → 右折 → 合流 → 立ち寄る → 到着」の順番の手順にし、直進は距離にまとめる。要注意ポイントの一覧を統合し、どの行もクリックで地図が移動する | ルート・要注意ポイント・経由地 → `Step` の一覧（API の `steps`） | `guidance.py`, `service.py`, `export.py`, `schemas.py`, `SidePanel.tsx`, `App.tsx` |
 
 backend のファイルは `backend/src/saferoute/` の下の4つの層（`core/` 純粋な計算・`infra/` DB と OSM・`app/` 処理の流れ・`web/` API と GeoJSON）に分けて置いています（[ADR-001](design/adr-001-package-layout.md)）。frontend のファイルは `frontend/src/` の下にあります。
 
@@ -80,6 +81,6 @@ backend のファイルは `backend/src/saferoute/` の下の4つの層（`core/
 
 | 対象 | 方法 |
 |---|---|
-| backend | pytest 266件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て、平滑化、練習シーンの候補地、経由地の選択、練習できる動作の数え方、層の間の依存の向き、失敗したときの扱い）と ruff。DB のテスト10件は Docker の DB が必要 |
+| backend | pytest 278件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て、平滑化、練習シーンの候補地、経由地の選択、練習できる動作の数え方、案内リスト、層の間の依存の向き、失敗したときの扱い）と ruff。DB のテスト10件は Docker の DB が必要 |
 | frontend | TypeScript（strict）による型チェック、oxlint |
 | 画面の動作 | Playwright で実際にクリックして確認（ポップアップ、一覧クリックでの地図移動、最短経路の切替、地点の選択・ドラッグ（編集モードのときだけ）、α、エリア外のエラー表示、県全域での長距離ルート・海の上のエラー） |

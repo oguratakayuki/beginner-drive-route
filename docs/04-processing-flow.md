@@ -209,7 +209,7 @@ flowchart TD
     map --> mc["MapContainer / TileLayer"]:::lib
     tiles[("OSM タイルサーバー")]:::io --> mc
     map --> pl["Polyline（ルート・最短経路）<br/>CircleMarker（要注意）<br/>Marker（出発/到着・編集モードでドラッグ可）"]:::lib
-    map --> ev["ClickToPlace / EditingBanner / FitBoundsControl / FlyToCaution"]:::own
+    map --> ev["ClickToPlace / EditingBanner / FitBoundsControl / FlyToStep"]:::own
     map --> conv["toLatLng() / riskLevel()<br/>座標変換・色の決定"]:::own
 
     classDef own fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
@@ -239,7 +239,7 @@ sequenceDiagram
     A->>H: 再描画（origin が変わった）
     H->>H: useEffect：前のリクエストを abort
     H->>B: GET /api/route?from=…&to=…&alpha=…&scenes=…
-    B-->>H: 200（GeoJSON 4つ）または 400・503・500（日本語の理由）
+    B-->>H: 200（GeoJSON 4つと案内リスト）または 400・503・500（日本語の理由）
     H->>A: setResult → 再描画
     A-->>U: 新しいルート・比較表・一覧（またはエラー）
 ```
@@ -254,17 +254,17 @@ sequenceDiagram
     participant P as SidePanel（自作）
     participant V as App（自作）
     participant R as React（ライブラリ）
-    participant M as RouteMap / FlyToCaution（自作）
+    participant M as RouteMap / FlyToStep（自作）
     participant L as Leaflet（ライブラリ）
 
-    U->>P: 一覧の項目をクリック
-    P->>V: onSelectCaution(i)
-    V->>R: setSelected({ data, index: i })
-    R->>P: 再描画（選択中の項目を強調）
-    R->>M: 再描画（選択中の丸を大きく）
-    M->>M: useEffect（caution が変わった）
-    M->>L: map.flyTo(座標, ズーム18)
+    U->>P: 案内の行をクリック
+    P->>V: onSelectStep(i)
+    V->>R: setSelected({ data, step: i })
+    R->>P: 再描画（選択中の行を強調）
+    R->>M: 再描画（要注意の手順なら、その丸を大きく）
+    M->>M: useEffect（step が変わった）
+    M->>L: map.flyTo(手順の座標, ズーム18)
     L-->>U: 地図がその地点へ移動
 ```
 
-地図上の紫の丸をクリックしたときも、同じ `onSelectCaution(i)` が呼ばれるので、一覧の強調と地図の移動が同じように起きます。
+地図上の紫の丸をクリックしたときは、App がその要注意ポイントに当たる手順を探して選ぶ（`steps.findIndex(...)`）ので、行の強調と地図の移動が同じように起きます（[機能17](features/17-route-steps.md)）。

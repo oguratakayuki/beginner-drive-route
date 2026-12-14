@@ -38,6 +38,10 @@ export type WaypointProps = Schemas['WaypointProps']
 export type Waypoint = Schemas['Waypoint']
 export type WaypointCollection = Schemas['WaypointCollection']
 
+/** 案内リストの手順1つ（出発・右左折・合流・要注意・立ち寄る場所・到着） */
+export type Step = Schemas['Step']
+export type StepKind = Step['kind']
+
 /** GET /api/area の応答。対象エリア（福岡県）の境界線 */
 export type AreaOutline = Schemas['AreaOutline']
 

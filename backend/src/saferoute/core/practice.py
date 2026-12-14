@@ -49,6 +49,14 @@ class SkillCount:
     count: int
 
 
+def has_traffic_signal(node_data: dict) -> bool:
+    """交差点に信号があるか。OSM のノードのタグ highway=traffic_signals（道路グラフに 4,465か所）。
+
+    案内リスト（guidance.py）でも同じ判定を使う。
+    """
+    return node_data.get("highway") == "traffic_signals"
+
+
 def classify_turn(angle: float, street_count: int, has_signal: bool) -> str | None:
     """1つの交差点での動きを、右折・左折のどれかに分ける（当てはまらなければ None）。
 
@@ -94,8 +102,7 @@ def count_skills(graph: nx.MultiDiGraph, route: Route) -> list[SkillCount]:
         turn = classify_turn(
             angle,
             data.get("street_count", 0),
-            # 信号は OSM のノードのタグ highway=traffic_signals（道路グラフに 4,465か所）
-            data.get("highway") == "traffic_signals",
+            has_traffic_signal(data),
         )
         if turn:
             counts[turn] += 1

@@ -40,8 +40,9 @@ def client(network):
     app.dependency_overrides.clear()
 
 
-def test_get_route_returns_four_geojson(client):
-    """正しい入力なら 200 で、route / baseline / cautions / waypoints の4つの GeoJSON が返ること。
+def test_get_route_returns_four_geojson_and_steps(client):
+    """正しい入力なら 200 で、4つの GeoJSON（route / baseline / cautions / waypoints）と
+    案内リスト（steps）が返ること。
 
     params に辞書を渡すと、?from=...&to=...&alpha=2 のクエリ文字列を作ってくれる。
     """
@@ -51,7 +52,7 @@ def test_get_route_returns_four_geojson(client):
 
     assert response.status_code == 200
     body = response.json()  # レスポンスの JSON を辞書にする（Ruby の JSON.parse(response.body)）
-    assert set(body) == {"route", "baseline", "cautions", "waypoints"}
+    assert set(body) == {"route", "baseline", "cautions", "waypoints", "steps"}
     assert body["waypoints"]["features"] == []  # 練習シーンを指定しなければ経由地なし
     # このルートで練習できること（1 → 3 は、十字路 2 で primary へ右折して合流）
     skills = body["route"]["metadata"]["skills"]
@@ -59,6 +60,11 @@ def test_get_route_returns_four_geojson(client):
     assert body["route"]["type"] == "FeatureCollection"
     assert body["route"]["metadata"]["alpha"] == 2
     assert len(body["cautions"]["features"]) == 1
+    # 案内：出発 → 十字路 2 で右折（要注意ポイントの0番目） → 到着
+    steps = body["steps"]
+    assert [s["kind"] for s in steps] == ["start", "right_turn", "arrive"]
+    assert steps[1]["caution_index"] == 0
+    assert [s["distance_m"] for s in steps] == [0, 100, 100]
 
 
 def test_alpha_defaults_when_omitted(client):

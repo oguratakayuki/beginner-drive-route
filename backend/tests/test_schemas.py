@@ -3,6 +3,7 @@
 [このファイルが担保すること]
 - 練習シーンの種類（SceneKind）が、core/waypoints.py の SCENES と同じであること
 - 要注意ポイントの種別（CautionKind）が、core/caution.py の judge が付ける種別と同じであること
+- 案内の手順の種類（StepKind）が、core/guidance.py の STEP_LABELS と同じであること
 
 schemas.py の選択肢（Literal）は、OpenAPI を通じて frontend の型になる。
 core に種類を足したのに schemas.py を直し忘れると、その種類を返したときに API が 500 になる
@@ -14,8 +15,9 @@ import re
 from pathlib import Path
 from typing import get_args
 
+from saferoute.core.guidance import STEP_LABELS
 from saferoute.core.waypoints import SCENES
-from saferoute.web.schemas import CautionKind, SceneKind
+from saferoute.web.schemas import CautionKind, SceneKind, StepKind
 
 CAUTION_SOURCE = Path(__file__).resolve().parents[1] / "src/saferoute/core/caution.py"
 
@@ -37,3 +39,8 @@ def test_caution_kind_matches_judge():
 
     assert kinds  # 書き方が変わって1つも見つからない、ということがないように
     assert set(get_args(CautionKind)) == kinds
+
+
+def test_step_kind_matches_guidance():
+    """StepKind の選択肢が、guidance.py の STEP_LABELS のキーと同じであること。"""
+    assert set(get_args(StepKind)) == set(STEP_LABELS)

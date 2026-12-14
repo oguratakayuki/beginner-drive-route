@@ -4,7 +4,7 @@
 |---|---|
 | ファイル | [`components/SidePanel.tsx`](../../frontend/src/components/SidePanel.tsx), [`App.tsx`](../../frontend/src/App.tsx), [`index.css`](../../frontend/src/index.css) |
 | 入力 | `RouteState`（ルート・取得中か・エラー）、次に置く地点、α、表示切替・選択中の地点 |
-| 出力 | 地点の選択・α のスライダー・比較表・表示切替・凡例・要注意ポイント一覧 |
+| 出力 | 地点の選択・α のスライダー・比較表・表示切替・凡例・ルートの案内（[機能17](17-route-steps.md)） |
 | 主なライブラリ | React |
 
 ## 目的
@@ -47,9 +47,12 @@
 ├─────────────────────────────┤
 │ 凡例（色・線・丸の意味）        │
 ├─────────────────────────────┤
-│ 要注意ポイント（5）            │
-│  1. 合流 …                    │  ← クリックで地図が移動
-│  2. 合流・複雑な交差点 …        │
+│ ルートの案内（31）要注意 11     │  ← 機能17。以前の要注意ポイント一覧を統合
+│  ☐ 要注意だけ表示               │
+│  ● 出発                        │
+│  │ 17m                         │
+│  ↰ 交差点で左折                 │  ← どの行もクリックで地図が移動
+│  …                            │
 ├─────────────────────────────┤
 │ © OpenStreetMap contributors  │
 │ リスク評価は目安です…           │
@@ -66,11 +69,11 @@ export default function App() {
   const [editing, setEditing] = useState<PickTarget | null>(null) // 編集モード（null は見るだけ）
   const [showBaseline, setShowBaseline] = useState(true)
   const [scenes, setScenes] = useState<SceneKind[]>([]) // 練習したいこと
-  const [selected, setSelected] = useState<{ data: RouteData; index: number } | null>(null)
+  const [selected, setSelected] = useState<{ data: RouteData; step: number } | null>(null)
 
   const area = useArea()
   const { data, loading, error } = useRoute({ origin, destination, alpha, scenes })
-  const selectedCaution = data && selected?.data === data ? selected.index : null
+  const selectedStep = data && selected?.data === data ? selected.step : null
   ...
 }
 ```
@@ -81,7 +84,7 @@ export default function App() {
 | `alpha` | パネル（スライダー）、API のリクエスト |
 | `editing` | パネル（どちらのボタンが押されているか）、地図（クリック・ドラッグでどちらを置くか、案内を出すか）。`null` のときは見るだけで、地点は動かない |
 | `showBaseline` | パネル（チェックボックス）、地図（最短経路を描くか） |
-| `selected` | パネル（一覧の強調）、地図（丸を大きくする・移動する） |
+| `selected` | パネル（案内の行の強調）、地図（要注意の丸を大きくする・移動する） |
 
 **状態を共通の親に置く（状態のリフトアップ）**
 どの状態も、地図とパネルの**両方**が使います。そこで共通の親の `App` に置き、両方に props で渡しています。
@@ -92,9 +95,9 @@ export default function App() {
           └── 値と更新関数を渡す ──▶ SidePanel
 ```
 
-- データは**親から子への一方向**に流れます。子は操作があったことを `onSelectCaution(i)` や `onChangeAlpha(a)` で親に伝えるだけです。
-- 地図の丸をクリックしても、一覧の項目をクリックしても、同じ `onSelectCaution` が呼ばれるので、動きが揃います。
-- **選択中の要注意ポイントは「どのルートの何番目か」で持ちます。** ルートを取り直すと番号の意味が変わる（3番目が別の交差点になる）ので、
+- データは**親から子への一方向**に流れます。子は操作があったことを `onSelectStep(i)` や `onChangeAlpha(a)` で親に伝えるだけです。
+- 地図の丸をクリックしても、案内の行をクリックしても、選ばれるのは同じ「手順」なので、動きが揃います（丸のときは App がその要注意ポイントの手順を探します）。
+- **選択中の手順は「どのルートの何番目か」で持ちます。** ルートを取り直すと番号の意味が変わる（3番目が別の交差点になる）ので、
   今のルートと違うルートでの選択は、無効（`null`）として扱います。effect で選択を消す方法もありますが、描画のたびに計算するほうが単純です。
 
 ## 主要なコード
@@ -139,25 +142,35 @@ const detour = summary.length_m / baselineSummary.length_m - 1   // 3299 / 2910 
 
 地図の色と同じ `RISK_LEVELS`（`risk.ts`）から作るので、色を変えても凡例と地図がずれません。
 
-### 要注意ポイントの一覧
+### ルートの案内（以前の要注意ポイントの一覧）
+
+[機能17](17-route-steps.md) で、要注意ポイントの一覧を「ルートの案内」に統合しました。
 
 ```tsx
-{cautions.features.map((caution, i) => (
-  <li key={i}>
-    <button type="button"
-            className={i === selectedCaution ? 'selected' : undefined}
-            onClick={() => onSelectCaution(i)}>
-      <span className="kinds">
-        {caution.properties.kinds.map((kind) => CAUTION_KIND_LABEL[kind]).join('・')}
-      </span>
-      {caution.properties.messages.map((message) => <span key={message}>{message}</span>)}
-    </button>
-  </li>
-))}
+const [cautionOnly, setCautionOnly] = useState(false)   // 「要注意だけ表示」
+// 添字（i）は data.steps の番号のまま使うので、絞り込む前に組にしておく
+const rows = steps
+  .map((step, i) => ({ step, i }))
+  .filter(({ step }) => !cautionOnly || step.caution_index !== null)
+
+{rows.map(({ step, i }) => {
+  const caution = step.caution_index !== null ? cautions.features[step.caution_index] : null
+  return (
+    <li key={i}>
+      {!cautionOnly && step.distance_m > 0 && <span className="step-distance">{formatMeters(step.distance_m)}</span>}
+      <button type="button" className={...} onClick={() => onSelectStep(i)}>
+        {STEP_ICON[step.kind]} {step.label}
+        {step.road && <span className="road"> → {step.road}</span>}
+        {/* 要注意なら種別・説明・事故の件数 */}
+      </button>
+    </li>
+  )
+})}
 ```
 
 - クリックできる項目は `<button>` にしています。キーボードでも操作でき、スクリーンリーダーにもボタンとして伝わります。
-- 種別は英語のコード（`right_turn_major`）から、日本語のラベル（「右折」）に変換して表示します。
+- 要注意の種別は英語のコード（`right_turn_major`）から、日本語のラベル（「右折」）に変換して表示します。
+- 地図の丸から選ばれたときは、選ばれた行を `scrollIntoView({ block: 'nearest' })` でパネルの見える位置に出します（すでに見えていれば動かしません）。
 
 ## レイアウト（index.css）
 
@@ -181,7 +194,7 @@ const detour = summary.length_m / baselineSummary.length_m - 1   // 3299 / 2910 
 ## テスト
 
 Playwright で実際にクリックして次を確認しました。
-- 一覧の項目をクリック → その項目が選択状態になり、地図がズーム18で移動する
+- 案内の行をクリック → その行が選択状態になり、地図がズーム18で移動する（#27。詳しくは[機能17](17-route-steps.md#テスト)）
 - 最短経路のチェックを外す → 灰色の線が 43本 → 0本、付け直すと 43本に戻る
 - α のスライダーを 0 にする → 距離の増加が「+0%」になる（ルートが最短経路と一致する）
 - 「出発地を変える」を押して地図をクリック → 出発地が置かれ、ボタンが元に戻る（編集モードが終わる。#26）

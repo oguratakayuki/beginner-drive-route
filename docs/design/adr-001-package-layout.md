@@ -47,7 +47,7 @@ flowchart LR
 
 | 層 | 役割 | モジュール |
 |---|---|---|
-| `core/` | 純粋な計算。DB・HTTP・Web を知らない | `roads`, `geo`, `area`, `scoring/`, `routing`, `caution`, `practice`, `waypoints`, `spots`, `accident_risk`, `accidents` |
+| `core/` | 純粋な計算。DB・HTTP・Web を知らない | `roads`, `geo`, `area`, `scoring/`, `routing`, `caution`, `practice`, `guidance`, `waypoints`, `spots`, `accident_risk`, `accidents` |
 | `infra/` | 外部とのやりとり（失敗しうる処理） | `db`, `fetch`, `road_store`, `accident_store`, `spot_store` |
 | `app/` | 処理の流れ（API とスクリプトの両方から使う） | `network`（起動時の組み立て）, `service`（ルート一式の作成） |
 | `web/` | 画面とのやりとり | `api`（FastAPI）, `export`（GeoJSON への変換） |

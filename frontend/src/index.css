@@ -158,42 +158,87 @@ body,
   margin: 0 7px;
 }
 
-.caution-list {
-  padding-left: 20px;
-  margin: 0;
-  display: grid;
-  gap: 6px;
+/* --- ルートの案内リスト（#27。以前の要注意ポイントの一覧を統合） --- */
+.count-note {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: normal;
+  color: var(--accent);
 }
 
-.caution-list button {
+.step-list {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  display: grid;
+  gap: 2px;
+}
+
+/* 前の手順からの距離。左の縦線で「ここを進む」ことを表す */
+.step-distance {
+  display: block;
+  margin-left: 14px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.step-list button {
   display: flex;
   flex-direction: column;
   gap: 2px;
   width: 100%;
   text-align: left;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
+  padding: 4px 8px;
+  border: 1px solid transparent;
   border-radius: 6px;
-  background: #fff;
+  background: none;
   font: inherit;
   cursor: pointer;
 }
 
-.caution-list button:hover {
-  border-color: var(--accent);
+.step-list button:hover {
+  border-color: var(--border);
 }
 
-.caution-list button.selected {
+/* 要注意の手順は紫で強調する */
+.step-list button.caution {
   border-color: var(--accent);
-  background: #f5eef8;
+  background: #fbf7fd;
 }
 
-.caution-list .kinds {
+.step-list button.selected {
+  border-color: var(--accent);
+  background: #f0e4f6;
+}
+
+.step-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+}
+
+.step-icon {
+  display: inline-block;
+  width: 1.2em;
+  text-align: center;
+  font-weight: bold;
+}
+
+.step-list .road {
+  color: var(--muted);
+}
+
+.step-list .kinds {
+  font-size: 12px;
   font-weight: bold;
   color: var(--accent);
 }
 
-.caution-list .message {
+.step-list .message {
+  margin-left: calc(1.2em + 6px);
   font-size: 13px;
 }
 

@@ -18,6 +18,7 @@ import networkx as nx
 
 from saferoute.app.network import RoadNetwork
 from saferoute.core.caution import Caution, find_cautions
+from saferoute.core.guidance import Step, build_steps
 from saferoute.core.practice import SkillCount, count_skills
 from saferoute.core.routing import Route, find_route
 from saferoute.core.waypoints import SCENES, Candidate, CandidateFinder, LatLon, plan_stops
@@ -54,6 +55,7 @@ class RoutePlan:
     skills: list[SkillCount]  # このルートで練習できる動作（回数 0 のものは入らない）
     baseline_skills: list[SkillCount]  # 比較用の最短経路で練習できる動作
     stops: list[Candidate] = field(default_factory=list)  # 立ち寄る順の経由地
+    steps: list[Step] = field(default_factory=list)  # 案内リスト（出発から到着までの手順）
     unavailable: list[str] = field(default_factory=list)  # 寄れなかった練習シーン
 
 
@@ -127,15 +129,18 @@ def plan_route(
         if stop_plan.chosen is not None:
             route, stops = stop_plan.chosen.route, stop_plan.chosen.stops
 
-    # 4. ルート上の要注意ポイントと、練習できる動作
+    # 4. ルート上の要注意ポイント・練習できる動作・案内リスト
+    cautions = find_cautions(graph, route)
     return RoutePlan(
         route=route,
         baseline=baseline,
-        cautions=find_cautions(graph, route),
+        cautions=cautions,
         skills=count_skills(graph, route),
         baseline_skills=count_skills(graph, baseline),
         stops=stops,
         unavailable=unavailable,
+        # 案内の caution_index は cautions の順番を指すので、同じリストを渡す
+        steps=build_steps(graph, route, cautions, stops),
     )
 
 

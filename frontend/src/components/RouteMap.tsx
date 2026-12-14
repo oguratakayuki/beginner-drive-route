@@ -27,7 +27,7 @@ import {
   SCENE_LABEL,
   waypointTitle,
 } from '../risk'
-import type { Caution, RouteSegment, Waypoint } from '../types'
+import type { Caution, RouteSegment, Step, Waypoint } from '../types'
 
 type Props = {
   area: AreaOutline | null // 対象エリアの境界線（取得できるまでは null）
@@ -39,6 +39,7 @@ type Props = {
   showBaseline: boolean
   selectedCaution: number | null // data.cautions.features の添字
   onSelectCaution: (index: number) => void
+  focusStep: Step | null // 案内リストで選んだ手順（地図をその地点へ移動する）
 }
 
 // 線やマーカーをクリックしたときに、地図そのもののクリック（編集モードで地点を置く操作）まで
@@ -56,7 +57,7 @@ const FIT_OPTIONS: L.FitBoundsOptions = { paddingTopLeft: [40, 64], paddingBotto
 const MAX_ZOOM = 20
 const TILE_MAX_NATIVE_ZOOM = 19
 
-// 要注意ポイントへ移動するときの縮尺。交差点の周りの道も見えるよう、上限より少し引いておく
+// 案内の手順（要注意ポイントなど）へ移動するときの縮尺。交差点の周りの道も見えるよう、上限より少し引いておく
 const CAUTION_ZOOM = 18
 
 export function RouteMap({
@@ -69,6 +70,7 @@ export function RouteMap({
   showBaseline,
   selectedCaution,
   onSelectCaution,
+  focusStep,
 }: Props) {
   // 「全体を表示」の範囲：ルート・最短経路・出発地・到着地がすべて収まるようにする
   const routePoints = data
@@ -158,9 +160,7 @@ export function RouteMap({
       {editing && <ClickToPlace onClick={onPlace} />}
       {editing && <EditingBanner target={editing} />}
       <FitBoundsControl bounds={bounds} fitOnFirstRoute={data !== null} />
-      <FlyToCaution
-        caution={data && selectedCaution !== null ? data.cautions.features[selectedCaution] : null}
-      />
+      <FlyToStep step={focusStep} />
     </MapContainer>
   )
 }
@@ -361,13 +361,16 @@ function FitBoundsControl({
   )
 }
 
-/** 要注意ポイントが選ばれたら、その地点へ地図を移動する（描画するものは無い） */
-function FlyToCaution({ caution }: { caution: Caution | null }) {
+/**
+ * 案内リストで手順が選ばれたら、その地点へ地図を移動する（描画するものは無い）。
+ * step は API の応答の中のオブジェクトなので、同じ手順なら同じもの（再描画のたびに動かない）。
+ */
+function FlyToStep({ step }: { step: Step | null }) {
   const map = useMap()
   useEffect(() => {
-    if (caution) {
-      map.flyTo(toLatLng(caution.geometry.coordinates), CAUTION_ZOOM, { duration: 0.8 })
+    if (step) {
+      map.flyTo([step.lat, step.lon], CAUTION_ZOOM, { duration: 0.8 })
     }
-  }, [map, caution])
+  }, [map, step])
   return null
 }

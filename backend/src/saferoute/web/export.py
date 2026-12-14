@@ -17,6 +17,7 @@ import networkx as nx
 from saferoute.app.service import RoutePlan
 from saferoute.core.caution import Caution
 from saferoute.core.geo import edge_coords
+from saferoute.core.guidance import Step
 from saferoute.core.practice import SkillCount
 from saferoute.core.roads import EdgeAttr, GraphAttr, as_list
 from saferoute.core.routing import Route
@@ -165,8 +166,25 @@ def save_geojson(data: GeoJSON, path: Path) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def plan_to_geojson(graph: nx.MultiDiGraph, plan: RoutePlan) -> dict[str, GeoJSON]:
-    """RoutePlan を、frontend が読む4つの GeoJSON にする。
+def steps_to_json(steps: list[Step]) -> list[dict[str, Any]]:
+    """案内リストを JSON にしやすい辞書のリストにする（GeoJSON ではない、ただの配列）。"""
+    return [
+        {
+            "kind": s.kind,
+            "label": s.label,
+            "distance_m": round(s.distance_m),  # 画面では m 単位で出すので整数にする
+            "lat": round(s.lat, COORD_DIGITS),
+            "lon": round(s.lon, COORD_DIGITS),
+            "road": s.road,
+            "caution_index": s.caution_index,
+            "stop_order": s.stop_order,
+        }
+        for s in steps
+    ]
+
+
+def plan_to_geojson(graph: nx.MultiDiGraph, plan: RoutePlan) -> dict[str, Any]:
+    """RoutePlan を、frontend が読む4つの GeoJSON と案内リスト（steps）にする。
 
     route / baseline / cautions の形はステップ1・2で出力していたファイルと同じ。
     waypoints（経由地）はステップ3c で追加した。練習シーンを指定しなければ空。
@@ -177,4 +195,5 @@ def plan_to_geojson(graph: nx.MultiDiGraph, plan: RoutePlan) -> dict[str, GeoJSO
         "baseline": route_to_geojson(graph, plan.baseline, plan.baseline_skills),
         "cautions": cautions_to_geojson(plan.cautions),
         "waypoints": waypoints_to_geojson(plan.stops, plan.unavailable),
+        "steps": steps_to_json(plan.steps),  # 案内リスト（#27）
     }

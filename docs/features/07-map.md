@@ -32,7 +32,7 @@ RouteMap
   ├─ ClickToPlace                   … 編集モードのときだけ、地図のクリックで地点を置く（何も描かない）
   ├─ EditingBanner                  … 編集モードのとき、地図の上に案内を出し、カーソルを十字にする
   ├─ FitBoundsControl               … 「全体を表示」ボタン。最初のルートが届いたときも自動で合わせる
-  └─ FlyToCaution                   … 選択された地点へ地図を移動（何も描かない）
+  └─ FlyToStep                      … 案内リストで選ばれた手順の地点へ地図を移動（何も描かない）
 ```
 
 `RouteMap` は**状態を持たず**、App から受け取った props をそのまま描きます。
@@ -186,13 +186,13 @@ export function riskLevel(risk: number): RiskLevel {
 ### 選んだ地点へ地図を移動する
 
 ```tsx
-function FlyToCaution({ caution }: { caution: Caution | null }) {
+function FlyToStep({ step }: { step: Step | null }) {
   const map = useMap()
   useEffect(() => {
-    if (caution) {
-      map.flyTo(toLatLng(caution.geometry.coordinates), CAUTION_ZOOM, { duration: 0.8 })   // 18。周りの道も見えるよう上限より引く
+    if (step) {
+      map.flyTo([step.lat, step.lon], CAUTION_ZOOM, { duration: 0.8 })   // 18。周りの道も見えるよう上限より引く
     }
-  }, [map, caution])
+  }, [map, step])
   return null
 }
 ```
