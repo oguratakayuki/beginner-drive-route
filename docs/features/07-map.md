@@ -70,6 +70,7 @@ RouteMap
 - `interactive={false}` で、枠のクリックを地図に通します。
 - react-leaflet の `GeoJSON` は `data` が変わっても描き直しませんが、境界線は1回しか取得しないので問題ありません。
 - `zoomSnap={0.5}`：ズームを 0.5 段階で合わせます。整数段階だとルートがぎりぎり収まらず、引きすぎた表示になったためです。
+- `maxZoom={20}`：ズーム 20 まで拡大できます。地図の画像（OpenStreetMap）は 19 までしかないので、`TileLayer` に `maxNativeZoom={19}` を指定し、20 では 19 の画像を引き伸ばして表示します。指定しないと、画像の標準の上限（18）で止まります（[Issue #25](https://github.com/oguratakayuki/beginner-drive-route/issues/25)）。
 - `attribution`：OSM のタイルを使うときは、帰属表示が必須です。
 
 ### 地点を置く・動かす
@@ -170,7 +171,7 @@ function FlyToCaution({ caution }: { caution: Caution | null }) {
   const map = useMap()
   useEffect(() => {
     if (caution) {
-      map.flyTo(toLatLng(caution.geometry.coordinates), 18, { duration: 0.8 })
+      map.flyTo(toLatLng(caution.geometry.coordinates), CAUTION_ZOOM, { duration: 0.8 })   // 18。周りの道も見えるよう上限より引く
     }
   }, [map, caution])
   return null

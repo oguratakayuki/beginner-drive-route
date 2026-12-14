@@ -51,6 +51,14 @@ const AREA_COLOR = '#1f4e79'
 // 全体を表示するときの余白。右上の「全体を表示」ボタンに地点が隠れないよう、上を広めにとる
 const FIT_OPTIONS: L.FitBoundsOptions = { paddingTopLeft: [40, 64], paddingBottomRight: [40, 40] }
 
+// 拡大できる上限。OpenStreetMap の地図の画像は 19 までしかないので、
+// それより先（20）は 19 の画像を引き伸ばして表示する（少しぼやけるが、交差点の形は見やすくなる）
+const MAX_ZOOM = 20
+const TILE_MAX_NATIVE_ZOOM = 19
+
+// 要注意ポイントへ移動するときの縮尺。交差点の周りの道も見えるよう、上限より少し引いておく
+const CAUTION_ZOOM = 18
+
 export function RouteMap({
   area,
   data,
@@ -78,10 +86,14 @@ export function RouteMap({
       bounds={boundsOf([origin, destination])}
       boundsOptions={FIT_OPTIONS}
       zoomSnap={0.5}
+      maxZoom={MAX_ZOOM}
     >
+      {/* maxZoom を指定しないと、地図の画像の上限（18）で止まってしまう */}
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        maxZoom={MAX_ZOOM}
+        maxNativeZoom={TILE_MAX_NATIVE_ZOOM}
       />
 
       {/*
@@ -319,7 +331,7 @@ function FlyToCaution({ caution }: { caution: Caution | null }) {
   const map = useMap()
   useEffect(() => {
     if (caution) {
-      map.flyTo(toLatLng(caution.geometry.coordinates), 18, { duration: 0.8 })
+      map.flyTo(toLatLng(caution.geometry.coordinates), CAUTION_ZOOM, { duration: 0.8 })
     }
   }, [map, caution])
   return null
