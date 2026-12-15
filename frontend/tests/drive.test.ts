@@ -10,16 +10,27 @@
  * - 時間が、道路の種別ごとの速さで決まること（細い道ではゆっくり、幹線では速く進む）
  * - 経過時間から、2点の間の位置と向きが正しく出ること。範囲の外では出発地・到着地に止まること
  * - 次の案内が「今の距離より先にある最初の手順」になり、到着後は「到着」の残り 0 になること
+ * - 車の目線のカメラの向きが、0° をまたぐときも近い方へ回ること（急に一回転しない）
+ * - 交差点で止まる手順の選び方と、通り過ぎる瞬間の見つけ方（同じ交差点で2回止まらない）
+ * - 曲がる方向の矢印が、交差点の手前から曲がった先までの道筋に沿うこと
  */
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  approachBearing,
+  arrowGeometry,
   buildTrack,
   durationOf,
+  holdFlags,
+  nextHold,
+  timeAtDistance,
+  lookBearing,
   nextGuide,
+  pointAtDistance,
   positionAt,
   speedOf,
   stepDistances,
+  turnToward,
   type DriveSegment,
 } from '../src/drive.ts'
 
@@ -111,5 +122,108 @@ describe('nextGuide', () => {
 
   it('到着したら、最後の手順（到着）を残り 0 で返す', () => {
     assert.deepEqual(nextGuide(distances, 200), { index: 2, remaining: 0 })
+  })
+})
+
+describe('turnToward', () => {
+  it('目標の向きへ、割合だけ近づく', () => {
+    assert.equal(turnToward(0, 90, 0.5), 45)
+  })
+
+  it('0° をまたぐときは近い方へ回る（350° → 10° は +20°）', () => {
+    assert.equal(Math.round(turnToward(350, 10, 0.5)), 0)
+    assert.equal(Math.round(turnToward(10, 350, 0.5)), 0)
+  })
+
+  it('割合 1 なら目標の向きになる', () => {
+    assert.equal(Math.round(turnToward(30, 200, 1)), 200)
+  })
+})
+
+describe('pointAtDistance / lookBearing', () => {
+  // 東へ 100m 進み、北へ曲がって 100m（L 字の道）
+  const corner: DriveSegment[] = [
+    residential,
+    {
+      geometry: {
+        coordinates: [
+          [130.385, 33.585],
+          [130.385, 33.586],
+        ],
+      },
+      properties: { highway: 'residential', length_m: 100 },
+    },
+  ]
+  const track = buildTrack(corner)
+
+  it('距離から道筋の上の点を求める（曲がった先も）', () => {
+    const point = pointAtDistance(track, 150)
+    assert.equal(point.lon, 130.385)
+    assert.ok(Math.abs(point.lat - 33.5855) < 1e-9)
+  })
+
+  it('曲がり角の手前では、曲がる先の方へ向き始める', () => {
+    const before = positionAt(track, 0) // 出発地（東向き）
+    assert.equal(Math.round(lookBearing(track, before, 12)), 90) // まだ角は遠いので東
+    const near = { ...before, lon: 130.38495, distance: 95 } // 角の 5m 手前
+    const bearing = lookBearing(track, near, 12)
+    assert.ok(bearing > 0 && bearing < 90, `北と東の間を向く: ${bearing}`)
+  })
+
+  it('到着地の先は、今の向きのまま', () => {
+    const end = positionAt(track, 1e9)
+    assert.equal(lookBearing(track, end, 12), end.bearing)
+  })
+})
+
+describe('holdFlags / nextHold', () => {
+  const steps = [
+    { kind: 'start', caution_index: null },
+    { kind: 'left_turn', caution_index: null }, // ただの左折
+    { kind: 'straight', caution_index: 0 }, // 要注意の直進
+    { kind: 'stop', caution_index: null }, // 立ち寄る場所
+    { kind: 'arrive', caution_index: null },
+  ]
+
+  it('caution：要注意と立ち寄る場所だけで止まる（出発・到着では止まらない）', () => {
+    assert.deepEqual(holdFlags(steps, 'caution'), [false, false, true, true, false])
+  })
+
+  it('turns：右左折も加える。none：どこでも止まらない', () => {
+    assert.deepEqual(holdFlags(steps, 'turns'), [false, true, true, true, false])
+    assert.deepEqual(holdFlags(steps, 'none'), [false, false, false, false, false])
+  })
+
+  const distances = [0, 100, 200, 300, 400]
+  const flags = holdFlags(steps, 'caution')
+
+  it('このフレームで通り過ぎる、止まる手順を見つける', () => {
+    assert.equal(nextHold(distances, flags, 190, 205), 2)
+    assert.equal(nextHold(distances, flags, 90, 105), -1) // ただの左折では止まらない
+  })
+
+  it('止まった位置（ちょうど 200m）から動き出しても、同じ交差点ではもう止まらない', () => {
+    assert.equal(nextHold(distances, flags, 200, 210), -1)
+  })
+})
+
+describe('timeAtDistance / approachBearing / arrowGeometry', () => {
+  const track = buildTrack([residential, primary]) // 東へまっすぐ 300m
+
+  it('距離から、その地点に着く時刻を求める（positionAt の逆）', () => {
+    const time = timeAtDistance(track, 150)
+    assert.equal(Math.round(positionAt(track, time).distance), 150)
+  })
+
+  it('交差点に入ってくる向き（東へ進む道なら 90°）', () => {
+    assert.equal(Math.round(approachBearing(track, 150)), 90)
+  })
+
+  it('矢印の軸は道筋に沿い、先端の三角形は進む向きの先にある', () => {
+    const { shaft, head } = arrowGeometry(track, 150)
+    assert.ok(shaft.every(([, lat]) => Math.abs(lat - 33.585) < 1e-9)) // まっすぐの道なので緯度は同じ
+    assert.equal(head.length, 4) // 三角形（最初の点に戻って閉じる）
+    const tipLon = head[1][0]
+    assert.ok(tipLon > shaft.at(-1)![0], '先端は軸の終わりより東')
   })
 })

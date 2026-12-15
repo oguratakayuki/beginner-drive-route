@@ -32,9 +32,27 @@ body,
   min-width: 0;
 }
 
+.map-area {
+  display: flex;
+  flex-direction: column;
+}
+
+.map-pane {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
 .map-area .leaflet-container {
   height: 100%;
   width: 100%;
+}
+
+/* 車の目線でデモ中：上に車の目線のプレビュー、下に地図（現在地のマーク）。Google マップのルートのプレビューと同じ並び */
+.driver-pane {
+  position: relative;
+  flex: 0 0 58%;
+  border-bottom: 2px solid #fff;
 }
 
 .side-panel {
@@ -528,4 +546,139 @@ body,
   margin-top: 4px;
   font-size: 0.7rem;
   opacity: 0.75;
+}
+
+/* 車の目線（3D の街。#23 の試作）。上の区画（.driver-pane）いっぱいに描く */
+.driver-view {
+  position: absolute;
+  inset: 0;
+  background: #cfe3f5; /* 空の色（地図を読み込むまで） */
+}
+
+.driver-view-map {
+  width: 100%;
+  height: 100%;
+}
+
+/* 車の目線の表示（MapLibre）を読み込んでいるあいだ */
+.driver-view-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #33475b;
+  font-size: 14px;
+}
+
+.drive-view-switch {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+/* プレビューの右上の一時停止ボタン（車の目線の区画の上に重ねる） */
+.preview-pause {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1001;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: rgba(34, 34, 34, 0.8);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.hold-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* 交差点で止まっているときの説明のカード（案内の帯を広げたもの） */
+/* 真ん中に映る交差点を隠さないよう、左上に寄せる */
+.drive-banner.hold-card {
+  left: 12px;
+  transform: none;
+  min-width: 0;
+  width: 360px;
+  max-width: calc(100% - 140px);
+  padding: 12px 16px;
+  pointer-events: auto; /* 「すぐ進む」ボタンを押せるように */
+}
+
+.hold-kinds {
+  margin-top: 4px;
+  font-size: 0.85rem;
+  font-weight: bold;
+  opacity: 0.9;
+}
+
+.hold-tips {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.hold-tips-title {
+  font-size: 0.8rem;
+  font-weight: bold;
+}
+
+.hold-tips ul {
+  margin: 2px 0 0;
+  padding-left: 1.2em;
+  font-size: 0.9rem;
+}
+
+.hold-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.hold-progress {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+/* 残り時間の棒。幅 100% → 0% に、止まる時間（style の animationDuration）をかけて縮める */
+.hold-progress-bar {
+  height: 100%;
+  background: #fff;
+  animation-name: hold-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes hold-countdown {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+
+.hold-seconds {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.hold-footer button {
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 6px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
 }

@@ -70,6 +70,7 @@
 | **React** / react-dom | 19.3 | 画面をコンポーネントで組み立てる。状態管理（`useState`）、副作用（`useEffect`） | 6〜8 |
 | **Leaflet** | 1.9 | 地図の描画（タイル表示、線・円の描画、ズーム、Webメルカトル図法での座標変換） | 7 |
 | **react-leaflet** | 5.0 | Leaflet を React コンポーネントとして使う（`MapContainer`, `Polyline`, `CircleMarker`, `Popup`, `Tooltip`, `useMap`） | 7 |
+| **MapLibre GL JS**（maplibre-gl） | 6.22 | ベクタータイルの地図を WebGL で描く。建物の 3D の箱、カメラを位置・高さ・向き・傾きで置く（`calculateCameraOptionsFromCameraLngLatAltRotation`）。「車の目線」を選んだときだけ読み込む | 19 |
 
 ### 型定義（開発時のみ）
 
@@ -96,6 +97,7 @@
 |---|---|---|
 | **Overpass API** | OSM データの取得（機能1、14） | 無料の公共サービス。負荷をかけないよう、初回だけ取得してキャッシュする |
 | **OpenStreetMap タイルサーバー** | 地図の背景画像（機能7） | 帰属表示（© OpenStreetMap contributors）が必須。大量アクセスは利用規約で制限されている |
+| **OpenFreeMap** | 車の目線の地図（ベクタータイル・スタイル。機能19） | 無料・キー不要。帰属表示（OpenFreeMap © OpenMapTiles Data from OpenStreetMap）は MapLibre が地図の右下に出す。先読みは同時4本・ルート沿いだけにして、負担をかけすぎない |
 
 ## 動作確認でのみ使ったもの（リポジトリには含まない）
 
@@ -103,6 +105,7 @@
 |---|---|
 | Playwright（playwright-core） | 手元の Chrome を自動操作して、クリック操作を確認した |
 | geojson.io | 出力した GeoJSON を地図上で目視確認した |
+| Pillow（Python） | Playwright で撮ったスクリーンショットから、README の動画（アニメーション WebP）を作った |
 
 ## 機能ごとの対応表
 
@@ -116,5 +119,6 @@
 | 6. データ読み込み | React（`useState`, `useEffect`）, ブラウザの `fetch` |
 | 7. 地図表示 | Leaflet, react-leaflet |
 | 8. サイドパネル | React |
+| 19. 車の目線のプレビュー | MapLibre GL JS, OpenFreeMap |
 
 各ライブラリが「どの順番で呼ばれるか」は [処理の流れ](04-processing-flow.md) を参照してください。

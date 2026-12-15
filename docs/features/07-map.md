@@ -33,7 +33,8 @@ RouteMap
   ├─ EditingBanner                  … 編集モードのとき、地図の上に案内を出し、カーソルを十字にする
   ├─ FitBoundsControl               … 「全体を表示」ボタン。最初のルートが届いたときも自動で合わせる
   ├─ FlyToStep                      … 案内リストで選ばれた手順の地点へ地図を移動（何も描かない）
-  └─ DriveLayer                     … 走行のデモのとき、車のマークと次の案内の帯（[機能18](18-demo-drive.md)）
+  └─ DriveLayer                     … 走行のデモのとき、車のマークと次の案内の帯・交差点のカード（[機能18](18-demo-drive.md)）
+       └─ DriverView                 … 「車の目線」のとき、地図の上の区画に 3D の街を描く（[機能19](19-driver-view.md)）
 ```
 
 `RouteMap` は**状態を持たず**、App から受け取った props をそのまま描きます。

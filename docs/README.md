@@ -50,6 +50,7 @@
 | 16 | [このルートで練習できること](features/16-practice-skills.md) | backend・frontend |
 | 17 | [ルートの案内リスト](features/17-route-steps.md) | backend・frontend |
 | 18 | [走行のデモ](features/18-demo-drive.md) | frontend |
+| 19 | [車の目線のプレビュー（試作）](features/19-driver-view.md) | frontend |
 
 ## 設計書（design/）
 

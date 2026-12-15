@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RouteMap } from './components/RouteMap'
 import { SidePanel } from './components/SidePanel'
 import { type RouteData, useArea, useRoute } from './data'
-import { buildTrack } from './drive'
+import { bearingProfile } from './camera'
+import { buildTrack, holdFlags, type HoldMode } from './drive'
+import { prefetchTiles, tilesAlongTrack, tileTemplate } from './tiles'
 import type { LatLng } from './geo'
 import type { SceneKind } from './types'
 
@@ -15,11 +17,13 @@ export type PickTarget = 'origin' | 'destination'
 
 /** 走行のデモの状態（再生中・一時停止・走り終えた）。デモをしていないときは null */
 export type DriveStatus = 'playing' | 'paused' | 'ended'
+/** 走行のデモの見え方：地図の上の車のマーク／車の目線（3D の街。試作） */
+export type DriveView = 'map' | 'driver'
 
 const DEFAULT_ORIGIN: LatLng = [33.5806, 130.3776] // 六本松駅付近
 const DEFAULT_DESTINATION: LatLng = [33.5916, 130.3988] // 天神駅付近
 const DEFAULT_ALPHA = 2
-const DEFAULT_DRIVE_RATE = 20
+const DEFAULT_DRIVE_RATE = 1 // 走行のデモの速さ（倍）。実際の速さの目安で走る
 
 export default function App() {
   const [origin, setOrigin] = useState<LatLng>(DEFAULT_ORIGIN)
@@ -37,6 +41,10 @@ export default function App() {
   // 走行のデモ（#23）。選択と同じく「どのルートのデモか」で持ち、ルートが変わったら止まった扱いにする
   const [drive, setDrive] = useState<{ data: RouteData; status: DriveStatus } | null>(null)
   const [driveRate, setDriveRate] = useState(DEFAULT_DRIVE_RATE)
+  const [driveView, setDriveView] = useState<DriveView>('map')
+  const [holdMode, setHoldMode] = useState<HoldMode>('caution') // どの交差点で止まるか
+  // 車の目線を出す上の区画（DOM の要素）。DriveLayer がここに portal で描く
+  const [driverPane, setDriverPane] = useState<HTMLDivElement | null>(null)
   const [driveStep, setDriveStep] = useState<number | null>(null) // デモで次に案内する手順
 
   const area = useArea()
@@ -48,10 +56,32 @@ export default function App() {
   const selectStep = (step: number) => data && setSelected({ data, step })
 
   const driveStatus = data && drive?.data === data ? drive.status : null
+  // 車の目線でデモ中は、地図の区画を上下に分ける（上：車の目線のプレビュー、下：地図と現在地）
+  const split = driveStatus !== null && driveView === 'driver'
   // 走る道筋（座標・距離・時間の列）。ルートが変わったときだけ作り直す（useMemo は計算結果を覚えておく）
   const track = useMemo(() => (data ? buildTrack(data.route.features) : []), [data])
+  // 車の目線のカメラの向きも、ルートが変わったときに1回だけ計算しておく（再生中は読むだけ。camera.ts）
+  const cameraProfile = useMemo(() => bearingProfile(track), [track])
+
+  // 車の目線を選んでいるときは、ルート沿いの地図タイルを裏で先に読み込んでおく（tiles.ts）。
+  // ルートが変わったら、前のルートの読み込みはやめる（AbortController）
+  useEffect(() => {
+    if (driveView !== 'driver' || track.length === 0) return
+    const controller = new AbortController()
+    // 道筋の点を 50m ごとに間引いてから、通るタイルと周りのタイルを求める
+    const points = track.filter((p, i) => i === 0 || Math.floor(p.distance / 50) !== Math.floor(track[i - 1].distance / 50))
+    tileTemplate()
+      .then((url) => prefetchTiles(url, tilesAlongTrack(points, 14, 1), controller.signal))
+      .catch(() => undefined) // 先読みに失敗しても、表示のときに取得するので困らない
+    return () => controller.abort()
+  }, [track, driveView])
   const changeDrive = (status: DriveStatus | null) =>
     setDrive(data && status ? { data, status } : null)
+  // 止まる交差点の数（パネルの所要時間の目安に使う）
+  const holdCount = useMemo(
+    () => (data ? holdFlags(data.steps, holdMode).filter(Boolean).length : 0),
+    [data, holdMode],
+  )
   // DriveLayer の effect の依存に入るので、useCallback で毎回同じ関数にする（再生のループが作り直されないように）
   const endDrive = useCallback(
     () => setDrive((prev) => prev && { ...prev, status: 'ended' }),
@@ -82,24 +112,34 @@ export default function App() {
 
   return (
     <div className="layout">
-      <main className="map-area">
-        <RouteMap
-          area={area}
-          data={data}
-          origin={origin}
-          destination={destination}
-          editing={editing}
-          onPlace={placePoint}
-          showBaseline={showBaseline}
-          selectedCaution={selectedCaution}
-          onSelectCaution={selectCaution}
-          focusStep={data && selectedStep !== null ? data.steps[selectedStep] : null}
-          driveStatus={driveStatus}
-          driveRate={driveRate}
-          track={track}
-          onDriveStep={setDriveStep}
-          onDriveEnd={endDrive}
-        />
+      <main className={split ? 'map-area split' : 'map-area'}>
+        {/* ref に関数を渡すと、要素ができたとき（なくなったとき）に呼ばれる。ここでは要素を状態に入れる */}
+        {split && <div className="driver-pane" ref={setDriverPane} />}
+        <div className="map-pane">
+          <RouteMap
+            area={area}
+            data={data}
+            origin={origin}
+            destination={destination}
+            editing={editing}
+            onPlace={placePoint}
+            showBaseline={showBaseline}
+            selectedCaution={selectedCaution}
+            onSelectCaution={selectCaution}
+            focusStep={data && selectedStep !== null ? data.steps[selectedStep] : null}
+            driveStatus={driveStatus}
+            driveRate={driveRate}
+            driveView={driveView}
+            track={track}
+            cameraProfile={cameraProfile}
+            onDriveStep={setDriveStep}
+            onDriveEnd={endDrive}
+            driverPane={split ? driverPane : null}
+            holdMode={holdMode}
+            // プレビューの右上のボタン：再生中なら一時停止、それ以外なら再生
+            onDrivePlayPause={() => changeDrive(driveStatus === 'playing' ? 'paused' : 'playing')}
+          />
+        </div>
       </main>
       <SidePanel
         data={data}
@@ -123,7 +163,12 @@ export default function App() {
         onChangeDrive={changeDrive}
         driveRate={driveRate}
         onChangeDriveRate={setDriveRate}
+        driveView={driveView}
+        onChangeDriveView={setDriveView}
         driveDuration={track.at(-1)?.time ?? 0}
+        holdMode={holdMode}
+        onChangeHoldMode={setHoldMode}
+        holdCount={holdCount}
         driveStep={driveStatus ? driveStep : null}
       />
     </div>

@@ -1,10 +1,10 @@
 /**
  * サイドパネル。地点・α・練習シーンの選択、ルートの概要・立ち寄る場所・凡例・案内リストを表示する。
  */
-import type { DriveStatus, PickTarget } from '../App'
+import type { DriveStatus, DriveView, PickTarget } from '../App'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { RouteData } from '../data'
-import { DRIVE_RATES } from '../drive'
+import { DRIVE_RATES, HOLD_MS, type HoldMode } from '../drive'
 import {
   accidentNote,
   BASELINE_COLOR,
@@ -43,7 +43,12 @@ type Props = {
   onChangeDrive: (status: DriveStatus | null) => void
   driveRate: number
   onChangeDriveRate: (rate: number) => void
+  driveView: DriveView
+  onChangeDriveView: (view: DriveView) => void
   driveDuration: number // 走り終えるまでの時間（秒。早送りする前）
+  holdMode: HoldMode // どの交差点で止まるか
+  onChangeHoldMode: (mode: HoldMode) => void
+  holdCount: number // 止まる交差点の数
   driveStep: number | null // デモで次に案内する手順（案内リストの行を強調する）
 }
 
@@ -68,7 +73,12 @@ export function SidePanel({
   onChangeDrive,
   driveRate,
   onChangeDriveRate,
+  driveView,
+  onChangeDriveView,
   driveDuration,
+  holdMode,
+  onChangeHoldMode,
+  holdCount,
   driveStep,
 }: Props) {
   /** チェックボックスの切り替え。並び順は SCENE_KINDS の順にそろえる（URL が毎回同じになるように） */
@@ -165,7 +175,12 @@ export function SidePanel({
               onChange={onChangeDrive}
               rate={driveRate}
               onChangeRate={onChangeDriveRate}
+              view={driveView}
+              onChangeView={onChangeDriveView}
               duration={driveDuration}
+              holdMode={holdMode}
+              onChangeHoldMode={onChangeHoldMode}
+              holdCount={holdCount}
             />
           }
           driveStep={driveStep}
@@ -456,6 +471,19 @@ function Skills({ route, baseline }: { route: RouteSummary; baseline: RouteSumma
   )
 }
 
+// 交差点で止まる場所の選択肢
+const HOLD_MODES: [HoldMode, string][] = [
+  ['caution', '要注意と立ち寄る場所'],
+  ['turns', '右左折・合流のすべて'],
+  ['none', '止まらない'],
+]
+
+// 走行のデモの見え方の選択肢
+const DRIVE_VIEWS: [DriveView, string][] = [
+  ['map', '地図'],
+  ['driver', '車の目線（試作）'],
+]
+
 /**
  * 走行のデモの操作（#23）。再生・一時停止・停止・早送りの倍率。
  * 実際の運転の映像ではないことを、ここと地図の上の両方に書いておく。
@@ -465,14 +493,26 @@ function DriveControls({
   onChange,
   rate,
   onChangeRate,
+  view,
+  onChangeView,
   duration,
+  holdMode,
+  onChangeHoldMode,
+  holdCount,
 }: {
   status: DriveStatus | null
   onChange: (status: DriveStatus | null) => void
   rate: number
   onChangeRate: (rate: number) => void
+  view: DriveView
+  onChangeView: (view: DriveView) => void
   duration: number
+  holdMode: HoldMode
+  onChangeHoldMode: (mode: HoldMode) => void
+  holdCount: number
 }) {
+  // 所要時間の目安：走る時間を早送りした分と、交差点で止まる時間
+  const seconds = Math.round(duration / rate + (holdCount * HOLD_MS) / 1000)
   const playLabel = status === 'paused' ? '続きから再生' : status === 'ended' ? 'もう一度再生' : '再生'
   return (
     <section>
@@ -501,9 +541,34 @@ function DriveControls({
           </select>
         </label>
       </div>
+      <div className="drive-view-switch" role="group" aria-label="見え方">
+        {DRIVE_VIEWS.map(([value, label]) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="drive-view"
+              checked={view === value}
+              onChange={() => onChangeView(value)}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      <label className="hold-mode">
+        交差点で止まる
+        <select value={holdMode} onChange={(e) => onChangeHoldMode(e.target.value as HoldMode)}>
+          {HOLD_MODES.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
       <p className="note">
         ルートの説明用のアニメーションです（実際の運転の映像ではありません）。道路の種別ごとの目安の速さ（住宅街の道
-        30km/h、幹線 50km/h など）で走った時間を、×{rate} で早送りします（約{Math.round(duration / rate)}秒）。
+        30km/h、幹線 50km/h など）で走った時間を、×{rate} で早送りします。
+        {holdCount > 0 && `交差点では${HOLD_MS / 1000}秒ずつ止まり、説明を出します（${holdCount}か所）。`}
+        所要時間は約{seconds >= 60 ? `${Math.floor(seconds / 60)}分${seconds % 60}秒` : `${seconds}秒`}です。
       </p>
     </section>
   )

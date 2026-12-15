@@ -4,7 +4,7 @@
  */
 import L, { type LatLngBoundsExpression, type PathOptions } from 'leaflet'
 import { useEffect, useRef } from 'react'
-import type { DriveStatus, PickTarget } from '../App'
+import type { DriveStatus, DriveView, PickTarget } from '../App'
 import {
   CircleMarker,
   GeoJSON,
@@ -17,7 +17,8 @@ import {
   useMapEvents,
 } from 'react-leaflet'
 import type { AreaOutline, RouteData } from '../data'
-import type { TrackPoint } from '../drive'
+import type { BearingProfile } from '../camera'
+import type { HoldMode, TrackPoint } from '../drive'
 import { boundsOf, type LatLng, roundLatLng, toLatLng } from '../geo'
 import {
   accidentNote,
@@ -44,9 +45,14 @@ type Props = {
   focusStep: Step | null // 案内リストで選んだ手順（地図をその地点へ移動する）
   driveStatus: DriveStatus | null // 走行のデモ（null はデモをしていない）
   driveRate: number
+  driveView: DriveView
   track: TrackPoint[]
+  cameraProfile: BearingProfile
   onDriveStep: (index: number) => void
   onDriveEnd: () => void
+  driverPane: HTMLElement | null // 車の目線を出す上の区画（車の目線でないときは null）
+  holdMode: HoldMode
+  onDrivePlayPause: () => void
 }
 
 // 線やマーカーをクリックしたときに、地図そのもののクリック（編集モードで地点を置く操作）まで
@@ -80,9 +86,14 @@ export function RouteMap({
   focusStep,
   driveStatus,
   driveRate,
+  driveView,
   track,
+  cameraProfile,
   onDriveStep,
   onDriveEnd,
+  driverPane,
+  holdMode,
+  onDrivePlayPause,
 }: Props) {
   // 「全体を表示」の範囲：ルート・最短経路・出発地・到着地がすべて収まるようにする
   const routePoints = data
@@ -176,12 +187,17 @@ export function RouteMap({
       {data && driveStatus && track.length > 0 && (
         <DriveLayer
           track={track}
+          profile={cameraProfile}
           steps={data.steps}
           cautions={data.cautions}
-          playing={driveStatus === 'playing'}
+          status={driveStatus}
           rate={driveRate}
+          holdMode={holdMode}
+          pane={driveView === 'driver' ? driverPane : null}
+          route={data.route}
           onStep={onDriveStep}
           onEnd={onDriveEnd}
+          onPlayPause={onDrivePlayPause}
         />
       )}
     </MapContainer>
