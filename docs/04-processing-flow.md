@@ -260,7 +260,7 @@ sequenceDiagram
     U->>P: 案内の行をクリック
     P->>V: onSelectStep(i)
     V->>R: setSelected({ data, step: i })
-    R->>P: 再描画（選択中の行を強調）
+    R->>P: 再描画（選択中の行を強調し、その下にストリートビューのリンクを出す）
     R->>M: 再描画（要注意の手順なら、その丸を大きく）
     M->>M: useEffect（step が変わった）
     M->>L: map.flyTo(手順の座標, ズーム18)

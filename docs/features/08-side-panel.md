@@ -152,6 +152,7 @@ const detour = summary.length_m / baselineSummary.length_m - 1   // 3299 / 2910 
 ### ルートの案内（以前の要注意ポイントの一覧）
 
 [機能17](17-route-steps.md) で、要注意ポイントの一覧を「ルートの案内」に統合しました。
+選んだ行の下には、その地点のストリートビューを開くリンクを出します（[機能20](20-streetview-link.md)）。
 
 ```tsx
 const [cautionOnly, setCautionOnly] = useState(false)   // 「要注意だけ表示」

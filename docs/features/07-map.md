@@ -26,8 +26,9 @@ RouteMap
   ├─ MapContainer / TileLayer       … 地図の土台と背景（OSM タイル）
   ├─ GeoJSON                        … 県境の枠（クリックは地図に通す）
   ├─ Polyline × 43                  … 最短経路（showBaseline のときだけ）
-  ├─ RouteSegmentLine × 53          … ルートの区間（Polyline + Popup）
-  ├─ CautionMarker × 5              … 要注意ポイント（CircleMarker + Popup）
+  ├─ RouteSegmentLine × 45          … ルートの区間（Polyline + Popup）
+  ├─ CautionMarker × 11             … 要注意ポイント（CircleMarker + Popup。ストリートビューのリンク付き。[機能20](20-streetview-link.md)）
+  ├─ WaypointMarker                 … 立ち寄る場所（練習シーン。番号の四角 + Popup。[機能15](15-waypoints.md)）
   ├─ EndpointMarker × 2             … 出発・到着（Marker + divIcon。編集モードの方だけドラッグできる）
   ├─ ClickToPlace                   … 編集モードのときだけ、地図のクリックで地点を置く（何も描かない）
   ├─ EditingBanner                  … 編集モードのとき、地図の上に案内を出し、カーソルを十字にする
@@ -36,6 +37,8 @@ RouteMap
   └─ DriveLayer                     … 走行のデモのとき、車のマークと次の案内の帯・交差点のカード（[機能18](18-demo-drive.md)）
        └─ DriverView                 … 「車の目線」のとき、地図の上の区画に 3D の街を描く（[機能19](19-driver-view.md)）
 ```
+
+数は、六本松→天神（α=2）のときのものです。
 
 `RouteMap` は**状態を持たず**、App から受け取った props をそのまま描きます。
 

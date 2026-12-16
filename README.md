@@ -7,7 +7,7 @@
 
 - `backend/` … Python：OSM 道路データ取得・リスクスコア算出・ルート探索・要注意ポイント・ルート API（FastAPI）
   - `src/saferoute/` は4層：`core/`（純粋な計算）・`infra/`（DB・OSM）・`app/`（処理の流れ）・`web/`（API・GeoJSON）。依存の向きは web → app → core ← infra で、テストで守っています（[ADR-001](docs/design/adr-001-package-layout.md)）
-- `frontend/` … React + TypeScript による地図 UI（ボタンを押してから地図をクリックし、出発地・到着地を選ぶ）
+- `frontend/` … React + TypeScript による地図 UI。ボタンを押してから地図をクリックし、出発地・到着地を選ぶ。ルートの案内リスト、走行のデモ（地図の上・車の目線の 3D）、要注意の交差点のストリートビューへのリンク
 - `docs/` … ドキュメント（[目次](docs/README.md)：機能一覧・データフロー・ライブラリ・処理の流れ・数学・機能別の詳細・設計書）
 
 ## デモ
@@ -84,8 +84,21 @@ npm run dev     # http://localhost:5173 を開く
 「出発地を変える」「到着地を変える」を押してから地図をクリックすると、地点を置けます（福岡県内。点線は県境）。
 `--reload` はファイルを保存するたびに再起動し、そのたびに道路グラフを読み込み直します。
 
+## 今後の課題
+
+ここまでで MVP として一区切りにしています。残っている課題は Issue にあります。
+
+| Issue | 内容 |
+|---|---|
+| [#7](https://github.com/oguratakayuki/beginner-drive-route/issues/7) | 長距離（天神→小倉）で練習シーンを2つ選ぶと、経由地の計算に約14秒かかる |
+| [#8](https://github.com/oguratakayuki/beginner-drive-route/issues/8) | 練習したい動作（右折など）がルートにないとき、経由地で組み込む |
+| [#9](https://github.com/oguratakayuki/beginner-drive-route/issues/9) | 公開（ホスティング）の準備 |
+| [#35](https://github.com/oguratakayuki/beginner-drive-route/issues/35) | 要注意ポイント・交差点に Mapillary の路上写真を出す（保留） |
+
 ## データ出典
 
 © OpenStreetMap contributors（ODbL）
+
+車の目線の地図：OpenFreeMap © OpenMapTiles Data from OpenStreetMap
 
 出典：警察庁「交通事故統計情報のオープンデータ」（https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html）を加工して作成

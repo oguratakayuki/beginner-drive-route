@@ -19,7 +19,7 @@ cd backend
 uv run uvicorn saferoute.web.api:app --reload --port 8000
 ```
 
-- `saferoute.web.api:app` は「`saferoute/api.py` の中の `app` という変数」の意味です。
+- `saferoute.web.api:app` は「`saferoute/web/api.py` の中の `app` という変数」の意味です。
 - `http://localhost:8000/docs` を開くと、FastAPI が型ヒントから自動で作った API の説明ページが表示され、ブラウザからそのまま試せます。
 - 応答の形は `schemas.py` の Pydantic のモデルで決めています（`@app.get(..., response_model=RouteResponse)`）。FastAPI は、`export.py` が組み立てた辞書をこの型で検証してから返し、エラー（400・503・500）の形と一緒に OpenAPI に載せます。frontend の型はこの OpenAPI から自動で作ります（[データ読み込み](06-data-loading.md#型定義typests)）。
 

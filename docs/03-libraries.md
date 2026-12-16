@@ -98,6 +98,7 @@
 | **Overpass API** | OSM データの取得（機能1、14） | 無料の公共サービス。負荷をかけないよう、初回だけ取得してキャッシュする |
 | **OpenStreetMap タイルサーバー** | 地図の背景画像（機能7） | 帰属表示（© OpenStreetMap contributors）が必須。大量アクセスは利用規約で制限されている |
 | **OpenFreeMap** | 車の目線の地図（ベクタータイル・スタイル。機能19） | 無料・キー不要。帰属表示（OpenFreeMap © OpenMapTiles Data from OpenStreetMap）は MapLibre が地図の右下に出す。先読みは同時4本・ルート沿いだけにして、負担をかけすぎない |
+| **Google マップ（Maps URLs）** | ストリートビューを開くリンク（機能20） | URL の形式を使うだけで、API キー・画像の取得・保存はない。Google への通信は、利用者がリンクを押したときだけ |
 
 ## 動作確認でのみ使ったもの（リポジトリには含まない）
 
@@ -119,6 +120,8 @@
 | 6. データ読み込み | React（`useState`, `useEffect`）, ブラウザの `fetch` |
 | 7. 地図表示 | Leaflet, react-leaflet |
 | 8. サイドパネル | React |
-| 19. 車の目線のプレビュー | MapLibre GL JS, OpenFreeMap |
+| 18. 走行のデモ | React, Leaflet（車のマーク）。位置の計算は自作 |
+| 19. 車の目線のプレビュー | MapLibre GL JS, OpenFreeMap。カメラの向き・車線の線の計算は自作 |
+| 20. ストリートビューへのリンク | なし（Google の Maps URLs の形式で URL を作るだけ） |
 
 各ライブラリが「どの順番で呼ばれるか」は [処理の流れ](04-processing-flow.md) を参照してください。
