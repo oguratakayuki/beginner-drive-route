@@ -260,17 +260,38 @@ export function approachBearing(track: TrackPoint[], distance: number, back = 20
   return bearingOf(pointAtDistance(track, distance - back), pointAtDistance(track, distance))
 }
 
+/** ストリートビューを開く位置と向き（北が 0°、時計回り） */
+export type Viewpoint = { lat: number; lon: number; heading: number }
+
 /**
- * 案内の手順ごとに、その地点に進んでくる向き（北が 0°、時計回り）。ストリートビューを運転する向きで開くのに使う。
- * 出発（手前に道筋がない）だけは、そこから進んでいく向きにする。道筋が空なら空の配列。
+ * ストリートビューを開くとき、交差点からどれだけ手前に下がるか（m）。
+ * 交差点の真上からだと、足元しか見えず、交差する道や横断歩道の全体が分からない。
+ * 手前に下がって交差点の方を向くと、運転席から交差点に近づくときの景色になる
  */
-export function stepHeadings(track: TrackPoint[], steps: { distance_m: number }[], back = 20): number[] {
+export const VIEW_BACK_M = 25
+
+/**
+ * 案内の手順ごとに、ストリートビューを開く位置と向き。
+ * 位置は、道筋に沿って手順の地点から back m 手前。向きは、そこから手順の地点（交差点）を見る向き。
+ * ただし、ひとつ前の手順（前の交差点）より手前には下がらない（曲がる前の、別の道から見てしまうため）。
+ * 出発は手前に道筋がないので、その地点から進んでいく向き。道筋が空なら空の配列。
+ */
+export function stepViewpoints(track: TrackPoint[], steps: { distance_m: number }[], back = VIEW_BACK_M): Viewpoint[] {
   if (track.length < 2) return []
-  return stepDistances(steps).map((distance) =>
-    distance < back
-      ? bearingOf(pointAtDistance(track, distance), pointAtDistance(track, distance + back))
-      : approachBearing(track, distance, back),
-  )
+  const distances = stepDistances(steps)
+  return distances.map((distance, i) => {
+    const target = pointAtDistance(track, distance)
+    if (i === 0) {
+      return { ...target, heading: bearingOf(target, pointAtDistance(track, distance + 20)) }
+    }
+    const shift = Math.min(back, distance - distances[i - 1])
+    if (shift < 1) {
+      // 前の手順がすぐ手前（同じ交差点など）：下がらずに、進んでくる向きで見る
+      return { ...target, heading: approachBearing(track, distance) }
+    }
+    const from = pointAtDistance(track, distance - shift)
+    return { ...from, heading: bearingOf(from, target) }
+  })
 }
 
 /**

@@ -56,7 +56,7 @@ flowchart LR
 | 17 | [ルートの案内リスト](features/17-route-steps.md) | ルートを「出発 → 右折 → 合流 → 立ち寄る → 到着」の順番の手順にし、直進は距離にまとめる。要注意ポイントの一覧を統合し、どの行もクリックで地図が移動する | ルート・要注意ポイント・経由地 → `Step` の一覧（API の `steps`） | `guidance.py`, `service.py`, `export.py`, `schemas.py`, `SidePanel.tsx`, `App.tsx` |
 | 18 | [走行のデモ](features/18-demo-drive.md) | ルートに沿って車のマークを進め、地図の上に「120m 先 右折」のような次の案内を出す（説明用のアニメーション）。速さは道路の種別ごとの目安（×1〜×40）。要注意の交差点などで5秒止まり、確認することを出す | ルート・案内リスト → 車の位置と次の案内 | `drive.ts`, `DriveLayer.tsx`, `SidePanel.tsx`, `App.tsx` |
 | 19 | [車の目線のプレビュー（試作）](features/19-driver-view.md) | 上に車の目線の 3D の街（OSM の建物と道路、MapLibre）、下に地図を並べ、一緒に動かす。カメラの動きはルートを取得したときに事前に計算する | ルート・要注意ポイント → 車の目線の映像 | `DriverView.tsx`, `camera.ts`, `tiles.ts` |
-| 20 | [ストリートビューへのリンク](features/20-streetview-link.md) | 案内リストで選んだ手順・要注意ポイントのポップアップ・交差点で止まったときのカードに、その地点へ進んでくる向きで開くストリートビューのリンクを出す | 手順・道筋 → Google マップの URL | `streetview.ts`, `drive.ts`, `StreetViewLink.tsx` |
+| 20 | [ストリートビューへのリンク](features/20-streetview-link.md) | 案内リストで選んだ手順・要注意ポイントのポップアップ・交差点で止まったときのカードに、交差点の少し手前から交差点を見る向きで開く、ストリートビューのリンクを出す | 手順・道筋 → Google マップの URL | `streetview.ts`, `drive.ts`, `StreetViewLink.tsx` |
 
 backend のファイルは `backend/src/saferoute/` の下の4つの層（`core/` 純粋な計算・`infra/` DB と OSM・`app/` 処理の流れ・`web/` API と GeoJSON）に分けて置いています（[ADR-001](design/adr-001-package-layout.md)）。frontend のファイルは `frontend/src/` の下にあります。
 

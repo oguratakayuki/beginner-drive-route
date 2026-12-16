@@ -7,7 +7,7 @@ import { RouteMap } from './components/RouteMap'
 import { SidePanel } from './components/SidePanel'
 import { type RouteData, useArea, useRoute } from './data'
 import { bearingProfile } from './camera'
-import { buildTrack, holdFlags, stepHeadings, type HoldMode } from './drive'
+import { buildTrack, holdFlags, stepViewpoints, type HoldMode } from './drive'
 import { streetViewUrl } from './streetview'
 import { prefetchTiles, tilesAlongTrack, tileTemplate } from './tiles'
 import type { LatLng } from './geo'
@@ -63,11 +63,15 @@ export default function App() {
   const track = useMemo(() => (data ? buildTrack(data.route.features) : []), [data])
   // 車の目線のカメラの向きも、ルートが変わったときに1回だけ計算しておく（再生中は読むだけ。camera.ts）
   const cameraProfile = useMemo(() => bearingProfile(track), [track])
-  // 案内の手順ごとの、ストリートビューを開くリンク。その地点に進んでくる向きで開く（#33）
+  // 案内の手順ごとの、ストリートビューを開くリンク（#33）。
+  // 交差点の少し手前から、交差点の方を向いて開く（交差する道・横断歩道の全体が見えるように）
   const streetViews = useMemo(() => {
     if (!data) return []
-    const headings = stepHeadings(track, data.steps)
-    return data.steps.map((step, i) => streetViewUrl(step.lat, step.lon, headings[i] ?? 0))
+    const views = stepViewpoints(track, data.steps)
+    return data.steps.map((step, i) => {
+      const view = views[i] ?? { lat: step.lat, lon: step.lon, heading: 0 }
+      return streetViewUrl(view.lat, view.lon, view.heading)
+    })
   }, [data, track])
 
   // 車の目線を選んでいるときは、ルート沿いの地図タイルを裏で先に読み込んでおく（tiles.ts）。
