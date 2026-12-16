@@ -31,6 +31,7 @@ import { boundsOf } from '../geo'
 import { accidentNote, CAUTION_KIND_LABEL, HOTSPOT_TIP, STEP_ICON, STEP_TIPS } from '../risk'
 import type { CautionCollection, RouteCollection, Step } from '../types'
 import type { DriverViewHandle } from './DriverView'
+import { StreetViewLink } from './StreetViewLink'
 
 // 車の目線の表示は、MapLibre（約1MB）を使うので、「車の目線」を選んだときに初めて読み込む。
 // lazy は、import() で後から読み込む部品を作る（Ruby の autoload のように、使うときに読む）。
@@ -56,6 +57,7 @@ type Props = {
   track: TrackPoint[] // 走る道筋（drive.buildTrack）
   profile: BearingProfile // 車の目線のカメラの向き（camera.bearingProfile。事前に計算したもの）
   steps: Step[]
+  streetViews: string[] // 手順ごとの、ストリートビューを開くリンク（steps と同じ順）
   cautions: CautionCollection
   status: DriveStatus // 再生中・一時停止・走り終えた
   rate: number // 早送りの倍率（×20 なら、目安の速さで20秒かかる道を1秒で進む）
@@ -75,6 +77,7 @@ export function DriveLayer({
   track,
   profile,
   steps,
+  streetViews,
   cautions,
   status,
   rate,
@@ -234,6 +237,7 @@ export function DriveLayer({
       {holding ? (
         <HoldCard
           step={steps[holding.index]}
+          streetView={streetViews[holding.index]}
           cautions={cautions}
           seconds={holding.seconds}
           paused={!playing}
@@ -289,6 +293,7 @@ function Banner({
  */
 function HoldCard({
   step,
+  streetView,
   cautions,
   seconds,
   paused,
@@ -296,6 +301,7 @@ function HoldCard({
   target,
 }: {
   step: Step
+  streetView: string | undefined
   cautions: CautionCollection
   seconds: number
   paused: boolean
@@ -335,6 +341,8 @@ function HoldCard({
           </ul>
         </div>
       )}
+      {/* 説明用のアニメーションでは分からない実際の景色を、写真で確かめられるようにする */}
+      <StreetViewLink url={streetView} />
       <div className="hold-footer">
         {/* 棒は CSS のアニメーションで縮める（交差点が変わるたびに key で作り直して最初から） */}
         <div className="hold-progress">

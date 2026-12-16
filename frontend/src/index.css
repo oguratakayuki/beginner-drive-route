@@ -682,3 +682,26 @@ body,
   font-size: 0.85rem;
   cursor: pointer;
 }
+
+/* --- ストリートビューへのリンク（#33）。案内リスト・止まったときのカード・ポップアップで使う --- */
+.streetview-link {
+  display: inline-block;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+/* 案内リストでは、選んだ行のすぐ下に、行の文字の位置にそろえて出す */
+.step-list .streetview-link {
+  margin: 2px 0 4px calc(8px + 1.2em + 6px);
+}
+
+.leaflet-popup-content .streetview-link {
+  margin-top: 4px;
+}
+
+/* 止まったときのカードは背景が濃いので、白い文字にする */
+.hold-card .streetview-link {
+  margin-top: 8px;
+  color: #fff;
+  font-size: 0.85rem;
+}

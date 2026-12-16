@@ -24,6 +24,7 @@ import type {
   Step,
   WaypointCollection,
 } from '../types'
+import { StreetViewLink } from './StreetViewLink'
 
 type Props = {
   data: RouteData | null
@@ -50,6 +51,7 @@ type Props = {
   onChangeHoldMode: (mode: HoldMode) => void
   holdCount: number // 止まる交差点の数
   driveStep: number | null // デモで次に案内する手順（案内リストの行を強調する）
+  streetViews: string[] // 手順ごとの、ストリートビューを開くリンク（data.steps と同じ順）
 }
 
 const PICK_LABEL: Record<PickTarget, string> = { origin: '出発地', destination: '到着地' }
@@ -80,6 +82,7 @@ export function SidePanel({
   onChangeHoldMode,
   holdCount,
   driveStep,
+  streetViews,
 }: Props) {
   /** チェックボックスの切り替え。並び順は SCENE_KINDS の順にそろえる（URL が毎回同じになるように） */
   const toggleScene = (kind: SceneKind, checked: boolean) =>
@@ -165,6 +168,7 @@ export function SidePanel({
           cautions={data.cautions}
           waypoints={data.waypoints}
           steps={data.steps}
+          streetViews={streetViews}
           showBaseline={showBaseline}
           onToggleBaseline={onToggleBaseline}
           selectedStep={selectedStep}
@@ -213,6 +217,7 @@ function RouteDetails({
   cautions,
   waypoints,
   steps,
+  streetViews,
   showBaseline,
   onToggleBaseline,
   selectedStep,
@@ -225,6 +230,7 @@ function RouteDetails({
   cautions: CautionCollection
   waypoints: WaypointCollection
   steps: Step[]
+  streetViews: string[]
   showBaseline: boolean
   onToggleBaseline: (show: boolean) => void
   selectedStep: number | null
@@ -330,6 +336,7 @@ function RouteDetails({
 
       <Steps
         steps={steps}
+        streetViews={streetViews}
         cautions={cautions}
         selectedStep={selectedStep}
         onSelectStep={onSelectStep}
@@ -346,12 +353,14 @@ function RouteDetails({
  */
 function Steps({
   steps,
+  streetViews,
   cautions,
   selectedStep,
   onSelectStep,
   currentStep,
 }: {
   steps: Step[]
+  streetViews: string[]
   cautions: CautionCollection
   selectedStep: number | null
   onSelectStep: (index: number) => void
@@ -420,6 +429,8 @@ function Steps({
                 ))}
                 {caution && <AccidentNote caution={caution} />}
               </button>
+              {/* 選んだ手順だけ、ストリートビューへのリンクを出す（ボタンの中にリンクは入れられないので、外に置く） */}
+              {i === selectedStep && <StreetViewLink url={streetViews[i]} />}
             </li>
           )
         })}

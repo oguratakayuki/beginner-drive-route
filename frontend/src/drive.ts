@@ -261,6 +261,19 @@ export function approachBearing(track: TrackPoint[], distance: number, back = 20
 }
 
 /**
+ * 案内の手順ごとに、その地点に進んでくる向き（北が 0°、時計回り）。ストリートビューを運転する向きで開くのに使う。
+ * 出発（手前に道筋がない）だけは、そこから進んでいく向きにする。道筋が空なら空の配列。
+ */
+export function stepHeadings(track: TrackPoint[], steps: { distance_m: number }[], back = 20): number[] {
+  if (track.length < 2) return []
+  return stepDistances(steps).map((distance) =>
+    distance < back
+      ? bearingOf(pointAtDistance(track, distance), pointAtDistance(track, distance + back))
+      : approachBearing(track, distance, back),
+  )
+}
+
+/**
  * 交差点で曲がる方向を示す矢印の形（GeoJSON の座標。[経度, 緯度]）。
  * 道筋に沿って、交差点の before m 手前から after m 先までを矢印の軸にし、先端に三角形を付ける。
  */

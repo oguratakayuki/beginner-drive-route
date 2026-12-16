@@ -7,7 +7,8 @@ import { RouteMap } from './components/RouteMap'
 import { SidePanel } from './components/SidePanel'
 import { type RouteData, useArea, useRoute } from './data'
 import { bearingProfile } from './camera'
-import { buildTrack, holdFlags, type HoldMode } from './drive'
+import { buildTrack, holdFlags, stepHeadings, type HoldMode } from './drive'
+import { streetViewUrl } from './streetview'
 import { prefetchTiles, tilesAlongTrack, tileTemplate } from './tiles'
 import type { LatLng } from './geo'
 import type { SceneKind } from './types'
@@ -62,6 +63,12 @@ export default function App() {
   const track = useMemo(() => (data ? buildTrack(data.route.features) : []), [data])
   // 車の目線のカメラの向きも、ルートが変わったときに1回だけ計算しておく（再生中は読むだけ。camera.ts）
   const cameraProfile = useMemo(() => bearingProfile(track), [track])
+  // 案内の手順ごとの、ストリートビューを開くリンク。その地点に進んでくる向きで開く（#33）
+  const streetViews = useMemo(() => {
+    if (!data) return []
+    const headings = stepHeadings(track, data.steps)
+    return data.steps.map((step, i) => streetViewUrl(step.lat, step.lon, headings[i] ?? 0))
+  }, [data, track])
 
   // 車の目線を選んでいるときは、ルート沿いの地図タイルを裏で先に読み込んでおく（tiles.ts）。
   // ルートが変わったら、前のルートの読み込みはやめる（AbortController）
@@ -132,6 +139,7 @@ export default function App() {
             driveView={driveView}
             track={track}
             cameraProfile={cameraProfile}
+            streetViews={streetViews}
             onDriveStep={setDriveStep}
             onDriveEnd={endDrive}
             driverPane={split ? driverPane : null}
@@ -170,6 +178,7 @@ export default function App() {
         onChangeHoldMode={setHoldMode}
         holdCount={holdCount}
         driveStep={driveStatus ? driveStep : null}
+        streetViews={streetViews}
       />
     </div>
   )

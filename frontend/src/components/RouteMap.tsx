@@ -31,6 +31,7 @@ import {
 } from '../risk'
 import type { Caution, RouteSegment, Step, Waypoint } from '../types'
 import { DriveLayer } from './DriveLayer'
+import { StreetViewLink } from './StreetViewLink'
 
 type Props = {
   area: AreaOutline | null // 対象エリアの境界線（取得できるまでは null）
@@ -48,6 +49,7 @@ type Props = {
   driveView: DriveView
   track: TrackPoint[]
   cameraProfile: BearingProfile
+  streetViews: string[] // 案内の手順ごとの、ストリートビューを開くリンク（data.steps と同じ順）
   onDriveStep: (index: number) => void
   onDriveEnd: () => void
   driverPane: HTMLElement | null // 車の目線を出す上の区画（車の目線でないときは null）
@@ -89,6 +91,7 @@ export function RouteMap({
   driveView,
   track,
   cameraProfile,
+  streetViews,
   onDriveStep,
   onDriveEnd,
   driverPane,
@@ -158,6 +161,8 @@ export function RouteMap({
           caution={caution}
           selected={i === selectedCaution}
           onClick={() => onSelectCaution(i)}
+          // この要注意ポイントに当たる手順のリンク（進んでくる向きは、手順の位置で決まる）
+          streetView={streetViews[data.steps.findIndex((step) => step.caution_index === i)]}
         />
       ))}
 
@@ -189,6 +194,7 @@ export function RouteMap({
           track={track}
           profile={cameraProfile}
           steps={data.steps}
+          streetViews={streetViews}
           cautions={data.cautions}
           status={driveStatus}
           rate={driveRate}
@@ -231,10 +237,12 @@ function CautionMarker({
   caution,
   selected,
   onClick,
+  streetView,
 }: {
   caution: Caution
   selected: boolean
   onClick: () => void
+  streetView: string | undefined // 当たる手順がないときは undefined（リンクを出さない）
 }) {
   const { kinds, messages } = caution.properties
   const note = accidentNote(caution.properties)
@@ -259,6 +267,7 @@ function CautionMarker({
           ))}
           {note && <li>{note}</li>}
         </ul>
+        <StreetViewLink url={streetView} />
       </Popup>
     </CircleMarker>
   )
