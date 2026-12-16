@@ -158,7 +158,8 @@ Caution(
     "layer": "route.segment",
     "risk": 0.3,
     "reasons": ["主な市道(tertiary)", "片側2車線"],
-    "highway": "tertiary", "name": "城南線", "length_m": 45.1
+    "highway": "tertiary", "name": "城南線", "length_m": 45.1,
+    "lanes": 4, "oneway": false
   }
 }
 ```

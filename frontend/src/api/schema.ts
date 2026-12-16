@@ -226,6 +226,10 @@ export interface components {
             name: string | null;
             /** Length M */
             length_m: number;
+            /** Lanes */
+            lanes: number | null;
+            /** Oneway */
+            oneway: boolean;
         };
         /**
          * RouteSummary

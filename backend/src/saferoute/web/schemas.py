@@ -66,6 +66,9 @@ class RouteSegmentProps(BaseModel):
     highway: str | None
     name: str | None
     length_m: float
+    # OSM の lanes タグ（対面通行なら両方向の合計、一方通行ならその方向の数）。タグがなければ null
+    lanes: int | None
+    oneway: bool  # 一方通行か（上下線が分かれた幹線道路の片側も、一方通行の道として入っている）
 
 
 class RouteSegment(BaseModel):

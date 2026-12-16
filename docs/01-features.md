@@ -55,7 +55,7 @@ flowchart LR
 | 16 | [このルートで練習できること](features/16-practice-skills.md) | ルートに含まれる右折（信号あり・なし）・左折・合流・車線変更ができる区間を数え、最短経路と並べて表示する | ルート → `SkillCount` の一覧（`metadata.skills`） | `practice.py`, `export.py`, `SidePanel.tsx` |
 | 17 | [ルートの案内リスト](features/17-route-steps.md) | ルートを「出発 → 右折 → 合流 → 立ち寄る → 到着」の順番の手順にし、直進は距離にまとめる。要注意ポイントの一覧を統合し、どの行もクリックで地図が移動する | ルート・要注意ポイント・経由地 → `Step` の一覧（API の `steps`） | `guidance.py`, `service.py`, `export.py`, `schemas.py`, `SidePanel.tsx`, `App.tsx` |
 | 18 | [走行のデモ](features/18-demo-drive.md) | ルートに沿って車のマークを進め、地図の上に「120m 先 右折」のような次の案内を出す（説明用のアニメーション）。速さは道路の種別ごとの目安（×1〜×40）。要注意の交差点などで5秒止まり、確認することを出す | ルート・案内リスト → 車の位置と次の案内 | `drive.ts`, `DriveLayer.tsx`, `SidePanel.tsx`, `App.tsx` |
-| 19 | [車の目線のプレビュー（試作）](features/19-driver-view.md) | 上に車の目線の 3D の街（OSM の建物と道路、MapLibre）、下に地図を並べ、一緒に動かす。カメラの動きはルートを取得したときに事前に計算する | ルート・要注意ポイント → 車の目線の映像 | `DriverView.tsx`, `camera.ts`, `tiles.ts` |
+| 19 | [車の目線のプレビュー（試作）](features/19-driver-view.md) | 上に車の目線の 3D の街（OSM の建物と道路、MapLibre）、下に地図を並べ、一緒に動かす。カメラの動きはルートを取得したときに事前に計算する。ルート上の道には、OSM の車線数から白線を目安として描く | ルート・要注意ポイント → 車の目線の映像 | `DriverView.tsx`, `camera.ts`, `tiles.ts`, `lanes.ts` |
 | 20 | [ストリートビューへのリンク](features/20-streetview-link.md) | 案内リストで選んだ手順・要注意ポイントのポップアップ・交差点で止まったときのカードに、交差点の少し手前から交差点を見る向きで開く、ストリートビューのリンクを出す | 手順・道筋 → Google マップの URL | `streetview.ts`, `drive.ts`, `StreetViewLink.tsx` |
 
 backend のファイルは `backend/src/saferoute/` の下の4つの層（`core/` 純粋な計算・`infra/` DB と OSM・`app/` 処理の流れ・`web/` API と GeoJSON）に分けて置いています（[ADR-001](design/adr-001-package-layout.md)）。frontend のファイルは `frontend/src/` の下にあります。
@@ -84,6 +84,6 @@ backend のファイルは `backend/src/saferoute/` の下の4つの層（`core/
 
 | 対象 | 方法 |
 |---|---|
-| backend | pytest 278件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て、平滑化、練習シーンの候補地、経由地の選択、練習できる動作の数え方、案内リスト、層の間の依存の向き、失敗したときの扱い）と ruff。DB のテスト10件は Docker の DB が必要 |
-| frontend | TypeScript（strict）による型チェック、oxlint、`npm test`（node:test。走行のデモ・車の目線のカメラの計算・ストリートビューのリンク） |
-| 画面の動作 | Playwright で実際にクリックして確認（ポップアップ、一覧クリックでの地図移動、最短経路の切替、地点の選択・ドラッグ（編集モードのときだけ）、α、エリア外のエラー表示、県全域での長距離ルート・海の上のエラー、案内リスト、走行のデモ、交差点で止まる動き、車の目線の上下の表示、ストリートビューのリンク） |
+| backend | pytest 279件（Factor、スコア合算、ルート探索、角度計算、判定ルール、GeoJSON の構造、対象エリアの判定、入力チェック、API、DB とマイグレーション、事故データの読み取り、事故の割り当て、平滑化、練習シーンの候補地、経由地の選択、練習できる動作の数え方、案内リスト、層の間の依存の向き、失敗したときの扱い）と ruff。DB のテスト10件は Docker の DB が必要 |
+| frontend | TypeScript（strict）による型チェック、oxlint、`npm test`（node:test。走行のデモ・車の目線のカメラの計算・ストリートビューのリンク・車線の線） |
+| 画面の動作 | Playwright で実際にクリックして確認（ポップアップ、一覧クリックでの地図移動、最短経路の切替、地点の選択・ドラッグ（編集モードのときだけ）、α、エリア外のエラー表示、県全域での長距離ルート・海の上のエラー、案内リスト、走行のデモ、交差点で止まる動き、車の目線の上下の表示、ストリートビューのリンク、車線の線） |

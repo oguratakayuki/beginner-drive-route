@@ -13,6 +13,9 @@
  * 道路の上に曲がる方向の大きな矢印を出す。
  *
  * 文字（店名など）は出さない。カメラが動くたびに置き直されて、ちらつくため。
+ *
+ * ルート上の道には、OSM の車線数から作った車線の線（端の線・中央線・車線の境の点線）を描く（#34。lanes.ts）。
+ * 目安なので、画面の隅に「車線の線は目安」と出す。
  */
 import L from 'leaflet'
 import { type ExpressionSpecification, type GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
@@ -20,6 +23,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { type Ref, useEffect, useImperativeHandle, useRef } from 'react'
 import { type BearingProfile, cameraPose, type CameraPose } from '../camera'
 import { arrowGeometry, type DrivePosition, type TrackPoint } from '../drive'
+import { laneMarkings } from '../lanes'
 import { CAUTION_COLOR } from '../risk'
 import type { CautionCollection, RouteCollection } from '../types'
 
@@ -48,6 +52,10 @@ const ROAD_WIDTHS_M: [RegExp, number][] = [
 const DEFAULT_ROAD_WIDTH_M = 4
 const CURB_M = 1 // 道路の縁（左右合わせて）
 const ASPHALT_COLOR = '#9a9ea3'
+const MARKING_COLOR = '#ffffff' // 車線の線
+const MARKING_WIDTH_M = 0.2 // 車線の線の太さ（実際は 15〜20cm）
+// 車線の境の点線：線の長さ 5m・すき間 5m（line-dasharray は線の太さを1とした長さ。0.2m × 25 = 5m）
+const LANE_DASH = [25, 25]
 const CURB_COLOR = '#e4e4e4' // 道路の縁（casing のレイヤー）
 
 /**
@@ -116,6 +124,39 @@ export function DriverView({ ref, route, track, profile, cautions, getInitial }:
         source: 'route',
         paint: { 'line-color': '#1f6feb', 'line-width': meters(1.2), 'line-opacity': 0.6 },
         layout: { 'line-cap': 'round', 'line-join': 'round' },
+      }, below)
+      // 車線の線（ルートの線の上に描く。ルートの線は半透明なので、下の道路も透けて見える）。
+      // 形はここで1回だけ作る（lanes.ts）。種類ごとにレイヤーを分け、幅はズームだけで決まる式にする
+      instance.addSource('lane-markings', {
+        type: 'geojson',
+        data: {
+          type: 'FeatureCollection',
+          features: laneMarkings(route.features).map(({ kind, coordinates }) => ({
+            type: 'Feature',
+            properties: { kind },
+            geometry: { type: 'LineString', coordinates },
+          })),
+        },
+      })
+      instance.addLayer({
+        id: 'lane-solid',
+        type: 'line',
+        source: 'lane-markings',
+        filter: ['!=', ['get', 'kind'], 'lane'], // 端の線・中央線は実線
+        paint: { 'line-color': MARKING_COLOR, 'line-width': meters(MARKING_WIDTH_M), 'line-opacity': 0.9 },
+        layout: { 'line-join': 'round' },
+      }, below)
+      instance.addLayer({
+        id: 'lane-dashed',
+        type: 'line',
+        source: 'lane-markings',
+        filter: ['==', ['get', 'kind'], 'lane'], // 車線の境は点線
+        paint: {
+          'line-color': MARKING_COLOR,
+          'line-width': meters(MARKING_WIDTH_M),
+          'line-opacity': 0.9,
+          'line-dasharray': LANE_DASH,
+        },
       }, below)
       instance.addSource('cautions', { type: 'geojson', data: cautions as GeoJSON.FeatureCollection })
       instance.addLayer({
@@ -188,6 +229,7 @@ export function DriverView({ ref, route, track, profile, cautions, getInitial }:
   return (
     <div className="driver-view">
       <div ref={container} className="driver-view-map" />
+      <div className="driver-view-note">車線の線は OSM の情報による目安です（情報のない道は端の線だけ）</div>
     </div>
   )
 }

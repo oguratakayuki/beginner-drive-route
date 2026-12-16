@@ -19,7 +19,7 @@ from saferoute.core.caution import Caution
 from saferoute.core.geo import edge_coords
 from saferoute.core.guidance import Step
 from saferoute.core.practice import SkillCount
-from saferoute.core.roads import EdgeAttr, GraphAttr, as_list
+from saferoute.core.roads import EdgeAttr, GraphAttr, as_list, is_oneway, parse_lanes
 from saferoute.core.routing import Route
 from saferoute.core.waypoints import Candidate
 
@@ -79,6 +79,10 @@ def route_to_geojson(
                     "highway": _join(edge.get("highway")),
                     "name": _join(edge.get("name")),
                     "length_m": round(edge["length"], 1),
+                    # 車の目線で車線の線を描くのに使う（#34）。lanes は OSM のタグがあるときだけ
+                    # （道路種別からの推定値は使わない。目安の線でも、タグのない道に車線を作らない）
+                    "lanes": parse_lanes(edge.get("lanes")),
+                    "oneway": is_oneway(edge),
                 },
             }
         )

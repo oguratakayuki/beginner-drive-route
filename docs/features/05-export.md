@@ -65,12 +65,15 @@ def route_to_geojson(graph, route) -> GeoJSON:
                 "highway": _join(edge.get("highway")),
                 "name": _join(edge.get("name")),
                 "length_m": round(edge["length"], 1),
+                "lanes": parse_lanes(edge.get("lanes")),  # タグがなければ None
+                "oneway": is_oneway(edge),
             },
         })
     return {"type": "FeatureCollection", "metadata": {...集計値...}, "features": features}
 ```
 
 - **区間ごとに分ける**のは、frontend でリスクに応じて区間ごとに色を変えるためです。
+- `lanes`（OSM の車線数のタグ。対面通行なら両方向の合計）と `oneway` は、車の目線で車線の線を描くのに使います（[機能19](19-driver-view.md#車線の線lanests)）。`lanes` は**タグがあるときだけ**入れ、道路種別からの推定値（リスクの計算で使うもの）は入れません。タグのない道に、目安でも車線を作らないためです。
 - `layer` は、frontend が描き方を切り替えるための目印です。将来の防犯・防災レイヤーは `safety.*` / `disaster.*` のような名前で追加する想定です。
 - ルート全体の集計値は `metadata` に入れます（GeoJSON の仕様外の項目ですが、追加すること自体は認められています）。
 

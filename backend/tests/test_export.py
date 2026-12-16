@@ -9,6 +9,7 @@ frontend は GeoJSON を読むだけで、中身の形を TypeScript の型（fr
 - 区間ごとの Feature に、決められた properties がすべて、決められた形で入ること
 - 座標・数値が決めた桁数に丸められること
 - リストになったタグが1つの文字列に結合されること
+- 車線数（lanes）はタグがあるときだけ整数で入り、ないときは null になること（推定値は入れない）
 - 日本語がエスケープされずに保存されること
 """
 
@@ -76,7 +77,29 @@ def test_route_to_geojson():
         "highway": "residential・unclassified",  # リスト → 「・」で結合した文字列
         "name": "大名中央通り",
         "length_m": 93.2,
+        "lanes": None,  # lanes タグがない（生活道路には推定値も入れない）
+        "oneway": False,
     }
+
+
+def test_route_to_geojson_lanes():
+    """車線数と一方通行が、車の目線で車線の線を描ける形で入ること（#34）。
+
+    - lanes タグが複数の値なら最大値（parse_lanes と同じ）
+    - 幹線道路でも、lanes タグがなければ null（道路種別から推定した値は入れない。
+      画面で「タグのない道は端の線だけ」にするため）
+    """
+    g = nx.MultiDiGraph()
+    g.add_node(1, x=130.0, y=33.0)
+    g.add_node(2, x=130.001, y=33.0)
+    g.add_node(3, x=130.002, y=33.0)
+    common = {"length": 93.0, "risk": 0.5, "reasons": [], "highway": "trunk"}
+    g.add_edge(1, 2, **common, lanes=["2", "4"], oneway="yes")
+    g.add_edge(2, 3, **common)  # 幹線道路だが lanes タグがない
+    props = [f["properties"] for f in route_to_geojson(g, find_route(g, 1, 3, alpha=0))["features"]]
+
+    assert (props[0]["lanes"], props[0]["oneway"]) == (4, True)
+    assert (props[1]["lanes"], props[1]["oneway"]) == (None, False)
 
 
 def test_cautions_to_geojson():

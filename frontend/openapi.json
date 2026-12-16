@@ -565,6 +565,21 @@
           "length_m": {
             "type": "number",
             "title": "Length M"
+          },
+          "lanes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lanes"
+          },
+          "oneway": {
+            "type": "boolean",
+            "title": "Oneway"
           }
         },
         "type": "object",
@@ -574,7 +589,9 @@
           "reasons",
           "highway",
           "name",
-          "length_m"
+          "length_m",
+          "lanes",
+          "oneway"
         ],
         "title": "RouteSegmentProps",
         "description": "ルートの1区間（道路区間）の属性。"
