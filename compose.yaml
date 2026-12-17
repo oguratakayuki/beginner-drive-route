@@ -8,6 +8,9 @@
 # frontend は今までどおり手元で `npm run dev` する（Vite の proxy で localhost:8000 に転送）。
 # 設計の理由は docs/design/step3.md §5.4。
 
+# プロジェクト名を固定する（書かないとディレクトリ名になり、置き場所を変えると DB のボリューム名が変わってデータが空に見える）
+name: bouhan-bousai
+
 services:
   db:
     # 公式の postgis/postgis には arm64（Apple Silicon）版がないため、
